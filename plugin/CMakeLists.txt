@@ -29,7 +29,7 @@ juce_add_plugin(RetroVox
   NEEDS_WEB_BROWSER FALSE
   NEEDS_CURL FALSE)
 
-target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp)
+target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp NoteModel.cpp Examples.cpp KeyTest.cpp)
 target_compile_definitions(RetroVox PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(RetroVox
@@ -37,6 +37,12 @@ target_link_libraries(RetroVox
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 if(BUILD_TESTING)
+  juce_add_console_app(RetroVoxNoteTest)
+  target_sources(RetroVoxNoteTest PRIVATE NoteModel.cpp "${CMAKE_SOURCE_DIR}/tests/notes.cpp")
+  target_compile_definitions(RetroVoxNoteTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(RetroVoxNoteTest PRIVATE retrovox_engine juce::juce_data_structures juce::juce_recommended_config_flags)
+  add_test(NAME notes COMMAND RetroVoxNoteTest)
+
   juce_add_console_app(RetroVoxHostTest)
   target_sources(RetroVoxHostTest PRIVATE "${CMAKE_SOURCE_DIR}/tests/plugin_host.cpp")
   target_compile_definitions(RetroVoxHostTest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)

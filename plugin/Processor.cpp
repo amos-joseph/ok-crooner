@@ -1,5 +1,6 @@
 #include "Processor.h"
 #include "Editor.h"
+#include "Examples.h"
 #include "RetroVoxData.h"
 
 SharedLexicon::SharedLexicon() {
@@ -9,8 +10,6 @@ SharedLexicon::SharedLexicon() {
 static juce::AudioProcessorValueTreeState::ParameterLayout makeParams() {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout p;
-    p.add(std::make_unique<AudioParameterChoice>(ParameterID{"tune", 1}, "Test tune",
-                                                 StringArray{"Daisy Bell", "Hello World", "Spoken introduction"}, 0));
     p.add(std::make_unique<AudioParameterChoice>(ParameterID{"voice", 1}, "Voice", StringArray{"Vintage", "Clean"}, 0));
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gain", 1}, "Output", NormalisableRange<float>(-40.0f, 6.0f, 0.1f), 0.0f,
                                                 AudioParameterFloatAttributes().withLabel("dB")));
@@ -20,50 +19,56 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeParams() {
 RetroVoxProcessor::RetroVoxProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       params(*this, nullptr, "RetroVox", makeParams()),
-      tuneParam(params.getRawParameterValue("tune")),
       voiceParam(params.getRawParameterValue("voice")),
       gainParam(params.getRawParameterValue("gain")) {
-    compileTune();
+    notes.onChange = [this] { if (!adopting) edited = true; };
     startTimerHz(20);
 }
 
-// Milestone 2 plays fixed tunes. The piano roll replaces this in milestone 3.
-void RetroVoxProcessor::compileTune() {
-    const juce::ScopedLock sl(compileLock);
-    const int tune = int(tuneParam->load() + 0.5f);
-    if (tune == compiledTune) return;
-    compiledTune = tune;
-    std::vector<rv::Note> notes;
-    double at = 0;
-    auto add = [&](const char* lyric, int pitch, double length) {
-        rv::Note n;
-        n.id = notes.size() + 1;
-        n.lyric = lyric;
-        n.midiPitch = pitch;
-        n.startPpq = at;
-        n.lengthPpq = length;
-        at += length;
-        if (*lyric) notes.push_back(n);
-    };
-    if (tune == 0) {
-        struct N { const char* w; int p; double l; };
-        for (auto& n : {N{"Daisy", 62, 3}, {"+", 59, 3}, {"Daisy", 55, 3}, {"+", 50, 3}, {"give", 52, 1}, {"me", 54, 1}, {"your", 55, 1},
-                        {"answer", 52, 2}, {"+", 55, 1}, {"do", 50, 5}, {"", 0, 1}, {"I'm", 57, 3}, {"half", 62, 3}, {"crazy", 59, 3}, {"+", 55, 3},
-                        {"all", 52, 1}, {"for", 54, 1}, {"the", 55, 1}, {"love", 57, 2}, {"of", 59, 1}, {"you", 57, 5}})
-            add(n.w, n.p, n.l);
-    } else if (tune == 1) {
-        add("hello", 48, 1); add("+", 52, 1); add("world", 55, 1); add("-", 52, 1); add("-", 48, 4);
-    } else {
-        notes = rv::layoutSpeech("Hello, I am a computer. It sure is great to get out of that bag.", shared->lexicon, 120, 43);
-    }
-    auto s = std::make_unique<rv::CompiledScore>(rv::compileScore(std::move(notes), shared->lexicon));
-    tuneEnd = s->endPpq;
+void RetroVoxProcessor::publish(const std::vector<rv::Note>& ns) {
+    auto s = std::make_unique<rv::CompiledScore>(rv::compileScore(ns, shared->lexicon));
+    const juce::ScopedLock sl(stateLock);
+    songEnd = s->endPpq;
     scores.publish(std::move(s));
 }
 
+void RetroVoxProcessor::adoptLoadedNotes() {
+    juce::ValueTree t;
+    {
+        const juce::ScopedLock sl(stateLock);
+        if (!loaded) return;
+        loaded = false;
+        t = saved.createCopy();
+    }
+    const juce::ScopedValueSetter<bool> quiet(adopting, true);
+    notes.load(t);
+    edited = false; // what was loaded replaces any edit still waiting
+}
+
+void RetroVoxProcessor::flushEdits() {
+    if (!edited) return;
+    edited = false;
+    auto t = notes.copyTree();
+    const auto ns = NoteModel::toNotes(t);
+    {
+        const juce::ScopedLock sl(stateLock); // re-entrant, so that a load cannot slip in between
+        if (loaded) return;
+        saved = std::move(t);
+        publish(ns);
+    }
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); // the project has unsaved changes
+}
+
+void RetroVoxProcessor::loadExample(int index) {
+    NoteModel::Group g(notes, "Load example");
+    notes.clear();
+    notes.place(exampleNotes(index, shared->lexicon));
+}
+
 void RetroVoxProcessor::timerCallback() {
-    compileTune();
-    const juce::ScopedLock sl(compileLock);
+    adoptLoadedNotes();
+    flushEdits();
+    const juce::ScopedLock sl(stateLock);
     scores.collect();
 }
 
@@ -99,7 +104,7 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         t.ppq = previewPpq;
         t.playing = true;
         previewPpq += buffer.getNumSamples() * ppqPerSample;
-        if (previewPpq > tuneEnd.load() + 1) previewPpq = 0;
+        if (previewPpq > songEnd.load() + 1) previewPpq = 0;
     } else previewPpq = 0;
 
     rv::VoiceParams v;
@@ -122,17 +127,38 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 }
 
 void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
+    if (juce::MessageManager::existsAndIsCurrentThread()) { adoptLoadedNotes(); flushEdits(); }
     auto state = params.copyState();
     state.setProperty("version", kStateVersion, nullptr);
+    {
+        const juce::ScopedLock sl(stateLock);
+        state.appendChild(saved.createCopy(), nullptr);
+    }
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, out);
 }
 
 void RetroVoxProcessor::setStateInformation(const void* data, int size) {
-    if (auto xml = getXmlFromBinary(data, size))
-        if (xml->hasTagName(params.state.getType())) {
-            params.replaceState(juce::ValueTree::fromXml(*xml));
-            compileTune();
-        }
+    auto xml = getXmlFromBinary(data, size);
+    if (!xml || !xml->hasTagName(params.state.getType())) return;
+    auto state = juce::ValueTree::fromXml(*xml);
+    auto tree = state.getChildWithName(NoteModel::kNotes);
+    if (tree.isValid()) state.removeChild(tree, nullptr);
+    else tree = juce::ValueTree{NoteModel::kNotes};
+    if (auto tune = state.getChildWithProperty("id", "tune"); tune.isValid()) {
+        // Milestone 2 played one of three fixed tunes, chosen by a parameter that no longer exists.
+        if (int(state.getProperty("version", 1)) < 2)
+            tree = NoteModel::toTree(exampleNotes(juce::jlimit(0, 2, juce::roundToInt(double(tune["value"]))), shared->lexicon));
+        state.removeChild(tune, nullptr);
+    }
+    params.replaceState(state);
+    const auto ns = NoteModel::toNotes(tree);
+    {
+        const juce::ScopedLock sl(stateLock);
+        saved = tree;
+        loaded = true;
+        publish(ns); // at once, in case the host bounces before the message thread gets a turn
+    }
+    if (juce::MessageManager::existsAndIsCurrentThread()) adoptLoadedNotes();
 }
 
 juce::AudioProcessorEditor* RetroVoxProcessor::createEditor() { return new RetroVoxEditor(*this); }

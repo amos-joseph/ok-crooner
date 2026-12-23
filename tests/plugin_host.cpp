@@ -18,17 +18,46 @@ struct Playhead : AudioPlayHead {
     }
 };
 
+// The plugin's own saved state, inside the wrapper that JUCE's VST3 host puts around it.
+static std::unique_ptr<XmlElement> innerState(AudioPluginInstance& p) {
+    MemoryBlock outer, inner;
+    p.getStateInformation(outer);
+    if (auto xml = AudioProcessor::getXmlFromBinary(outer.getData(), int(outer.getSize())))
+        if (auto* c = xml->getChildByName("IComponent")) { inner.fromBase64Encoding(c->getAllSubText().trim()); return AudioProcessor::getXmlFromBinary(inner.getData(), int(inner.getSize())); }
+    return {};
+}
+static void setInnerState(AudioPluginInstance& p, const String& text) {
+    MemoryBlock outer, inner;
+    p.getStateInformation(outer);
+    auto xml = AudioProcessor::getXmlFromBinary(outer.getData(), int(outer.getSize()));
+    auto state = parseXML(text);
+    if (!xml || !state || !xml->getChildByName("IComponent")) { check(false, "build a saved state"); return; }
+    AudioProcessor::copyXmlToBinary(*state, inner);
+    auto* c = xml->getChildByName("IComponent");
+    c->deleteAllChildElements();
+    c->addTextElement(inner.toBase64Encoding());
+    if (auto* e = xml->getChildByName("IEditController")) xml->removeChildElement(e, true);
+    AudioProcessor::copyXmlToBinary(*xml, outer);
+    p.setStateInformation(outer.getData(), int(outer.getSize()));
+}
+// What version 0.1.0 (milestone 2) saved, copied from that build.
+static String m2State(int tune, int voice) {
+    return "<RetroVox version=\"1\"><PARAM id=\"gain\" value=\"0.0\"/><PARAM id=\"tune\" value=\"" + String(tune)
+         + ".0\"/><PARAM id=\"voice\" value=\"" + String(voice) + ".0\"/></RetroVox>";
+}
+
 struct Host {
     std::unique_ptr<AudioPluginInstance> plug;
     Playhead head;
     int block;
-    Host(AudioPluginFormatManager& fm, const PluginDescription& d, double rate, int blockSize) : block(blockSize) {
+    Host(AudioPluginFormatManager& fm, const PluginDescription& d, double rate, int blockSize, int tune = 0, int voice = 0) : block(blockSize) {
         String err;
         plug = fm.createPluginInstance(d, rate, blockSize, err);
         if (!plug) { std::cout << "FAIL  load: " << err << std::endl; std::exit(1); }
         head.rate = rate;
         plug->setPlayHead(&head);
         plug->setPlayConfigDetails(0, 2, rate, blockSize);
+        if (tune >= 0) setInnerState(*plug, m2State(tune, voice));
         plug->prepareToPlay(rate, blockSize);
     }
     ~Host() { plug->setPlayHead(nullptr); }
@@ -62,6 +91,12 @@ int main(int argc, char** argv) {
     const auto d = *found[0];
     check(d.isInstrument, "is an instrument");
 
+    if (argc > 2 && String(argv[2]) == "--state") { // show what a build saves
+        Host h(fm, d, 48000, 512, -1);
+        std::cout << innerState(*h.plug)->toString() << std::endl;
+        return 0;
+    }
+
     std::vector<float> first;
     for (double rate : {44100.0, 48000.0, 96000.0}) {
         std::vector<float> ref;
@@ -76,7 +111,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    Host a(fm, d, 48000, 512), b(fm, d, 48000, 512);
+    Host a(fm, d, 48000, 512);
     check(diff(a.run(4), first) == 0, "a new instance repeats exactly");
     auto restart = [&](bool offline) { a.plug->releaseResources(); a.plug->setNonRealtime(offline); a.plug->prepareToPlay(48000, 512); a.head.ppq = 0; };
     // Without a restart, only the few milliseconds of fade-out from the old position may differ.
@@ -98,18 +133,32 @@ int main(int argc, char** argv) {
     a.head.playing = false; a.run(0.1);
     check(peak(a.run(0.3)) == 0, "silent when stopped");
 
-    // Two instances, different tunes; then state.
-    b.set("Test tune", 0.5f); b.set("Voice", 1.0f); b.settle();
-    a.head.playing = b.head.playing = true; a.head.ppq = b.head.ppq = 0;
+    // Two instances with different notes; then state.
+    Host b(fm, d, 48000, 512, 1, 1);
+    check(b.get("Voice") == 1.0f, "an old project keeps its voice setting");
+    a.head.playing = true; a.head.ppq = 0;
     const auto xa = a.run(3), xb = b.run(3);
-    check(diff(xa, xb) > 0.1f, "two instances play different tunes");
+    check(peak(xb) > 0.15f && diff(xa, xb) > 0.1f, "two instances sing different notes");
+    b.head.playing = false; b.settle();
+    auto xml = innerState(*b.plug);
+    auto* ns = xml ? xml->getChildByName("NOTES") : nullptr;
+    check(ns && ns->getNumChildElements() == 5 && xml->getIntAttribute("version") == 2, "an old test tune becomes 5 saved notes");
+    check(xml && !xml->toString().contains("\"tune\""), "the old tune setting is not saved again");
     MemoryBlock state;
     b.plug->getStateInformation(state);
-    Host c(fm, d, 48000, 512);
-    c.plug->setStateInformation(state.getData(), int(state.getSize())); c.settle();
-    check(std::abs(c.get("Test tune") - 0.5f) < 1e-4f && c.get("Voice") == 1.0f, "state restores the settings");
-    c.head.ppq = 0; b.head.ppq = 0; b.head.playing = false; b.run(0.1); b.head.playing = true;
+    Host c(fm, d, 48000, 512, -1);
+    check(peak(c.run(1)) == 0, "a new instance is empty and silent");
+    c.plug->setStateInformation(state.getData(), int(state.getSize()));
+    // Save again before the plugin's message loop has run: nothing may be lost.
+    auto soon = innerState(*c.plug);
+    check(soon && soon->getChildByName("NOTES") && soon->getChildByName("NOTES")->getNumChildElements() == 5, "saving straight after loading keeps the notes");
+    c.settle();
+    check(c.get("Voice") == 1.0f, "state restores the settings");
+    c.head.ppq = 0; b.head.ppq = 0; b.run(0.1); b.head.playing = true;
     check(diff(c.run(3), xb) < 1e-3f, "state restores the sound");
+    setInnerState(*c.plug, "<RetroVox version=\"2\"><NOTES/></RetroVox>");
+    c.head.playing = false; c.settle(); c.head.playing = true; c.head.ppq = 0;
+    check(peak(c.run(1)) == 0, "loading an empty project removes the notes");
     std::cout << (fails ? "FAILED" : "all passed") << std::endl;
     return fails ? 1 : 0;
 }

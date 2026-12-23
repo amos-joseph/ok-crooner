@@ -8,7 +8,7 @@ Written 2026-12-23. Read this first. `HANDOFF.md` is the original plan: its data
 - **M2 (minimal plugin): built and working in the user's Ableton.** It plays three fixed test tunes.
   - Confirmed by the user in Live: timing against the metronome.
   - Confirmed only by automated tests on Linux: seek, loop, tempo changes, two instances, saved state, offline bounce, 44.1/48/96 kHz, buffers of 32 to 2048. pluginval passes at strictness 10. The user has not reported on these in Live.
-- **M3 (piano roll): not started.** This is the next job.
+- **M3 (piano roll): in progress.** Step 1 is done: the note model with undo, state version 2, and a key-test screen (version 0.2.0). The result of the key test in Live is needed before lyric typing is settled.
 
 Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 
@@ -22,10 +22,30 @@ Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 - Vintage voice is the default. Notes jump straight to pitch; glide and vibrato are off by default and set per note.
 - The user builds on Windows with a script we supply. The agent works in a Linux container and cannot build or run the Windows version.
 
+### Piano roll decisions, 2026-12-23
+
+- One instance holds a whole song (assume 3 to 5 minutes, a few hundred notes), with "insert time" and "delete time" commands.
+- Gestures follow Ableton: double-click empty space adds, double-click a note deletes, drag moves, edges resize, drag empty space selects, B is draw mode.
+- Grid 1/16 with snap on; 1/4 to 1/32, triplets and off in a menu; Alt bypasses snap. Bar lines follow the host's time signature. Label MIDI 60 as C3.
+- A new note sings "la", drawn dimmed, until a word is typed.
+- With the host stopped, adding, repitching or retyping a note plays it once; a speaker button turns this off.
+- The ruler sets a start marker. Preview plays from it, and the host takes over when it plays. The view follows the playhead, with a toggle.
+- Pasting text: onto selected notes, one syllable per note with `+` added, reporting leftovers; with nothing selected, Speak notes at the start marker.
+- Phonemes use dictionary notation, with a clickable list of the 39 sounds and example words.
+- One settings strip for all selected notes: Sing/Speak, vibrato, glide, fine tuning, loudness, and a lyric box. New notes are Sing. No velocity lane or pitch curves.
+- MIDI import: drag in or a button; lands at the start marker; replaces only the range it covers; choose a track if several; keep the highest note of a chord and say so; use the file's lyrics; ignore its tempo.
+- The test tunes are now an Examples menu. Old sets open with their tune as editable notes.
+- Look: Live's dark theme, Sing orange, Speak blue. Resizable, about 1000 x 600, remembers its size.
+- Edit a lyric with Enter on a selected note, or right-click. Space and Tab save and go to the next note, Shift+Tab goes back, Enter finishes, Escape cancels. One word, `+` or `-` per note.
+- A word with several syllables stays on its note. "Split into syllables" divides the note equally at the same pitch.
+- The note just moved, drawn or pasted stays whole and trims what it covers, on mouse release. This replaces the plan's rule of always shortening the earlier note.
+- A new word clears phonemes edited for the old one. Copied notes paste at the start marker, also into another instance. A note with too much text shows a warning.
+- Two test builds before the final one: the key test, then drawing and editing.
+
 Open:
 
 - **Name.** The user said RetroVox is fine, before learning that Nomad Factory sells a vocal effect called "E RetroVox". They have not answered since. Ask before any release.
-- **Pushing.** The user asked for the first push. They have not said whether to push later updates without being asked, so ask. They need a push to get new builds.
+- **Pushing.** Always ask before each push. They need a push to get new builds.
 
 ## Code map
 
@@ -36,9 +56,13 @@ Open:
 | `engine/score.*` | `Note`, `compileScore`, `evalFrame` (pure function of position), `placeSegments`, `layoutSpeech` |
 | `engine/synth.*` | Klatt core and `renderScore` |
 | `engine/player.*` | `Player` (real-time, crossfades on jumps) and `ScoreExchange` (lock-free hand-off) |
-| `plugin/` | JUCE processor and a small editor |
+| `plugin/NoteModel.*` | The editable notes: trimming, undo, saving, clipboard, insert and delete time |
+| `plugin/Processor.*`, `Editor.*` | JUCE processor and the window |
+| `plugin/KeyTest.*` | Temporary key-test screen; remove it once the piano roll is in |
+| `plugin/Look.h`, `Examples.*` | Colours; the example songs |
 | `cli/`, `demos/` | WAV renderer and demo scores |
 | `tests/tests.cpp` | Engine tests, ten groups |
+| `tests/notes.cpp` | Note model tests |
 | `tests/plugin_host.cpp` | Loads the built VST3 and drives it like a DAW |
 | `tools/` | `check-plugin.sh`, `intelligibility.py` |
 | `build-windows.ps1`, `docs/windows.md` | Windows build and Live instructions |
@@ -58,10 +82,11 @@ Already in the engine and tested: `+` and `-` lyrics, leftover syllables, overla
 ## Things to know before changing code
 
 - **Never change the plugin codes** `Rvox` / `Rvs1` in `plugin/CMakeLists.txt`. Hosts use them to find the plugin in saved projects.
-- `RetroVoxProcessor::compileTune` is a placeholder for the note model. The `tune` parameter exists only for M2. When it goes, decide what old sets should do, and update `plugin_host.cpp`, which selects tunes with it.
-- State is a ValueTree with a `version` property (now 1), but nothing reads the version yet. Notes should go in this tree and raise it to 2.
-- `ScoreExchange::publish` and `collect` must not run at the same time as each other. The processor guards them with `compileLock`. `setStateInformation` may arrive on any thread.
-- Parameter changes can arrive on the audio thread, so the processor polls them from a 20 Hz timer instead of compiling in a callback.
+- `NoteModel` belongs to the message thread. The host may save and load on any thread, so the processor keeps `saved`, a copy of the notes behind `stateLock`. A load publishes sound at once and the model adopts it on the message thread. An edit reaches the sound and `saved` within 50 ms, or at once when the host saves on the message thread.
+- Wrap edits made of several calls in `NoteModel::Group`, so that they are one undo step.
+- State version 2 holds a `NOTES` tree. Version 1 (milestone 2) held only a tune number, which `setStateInformation` converts using `exampleNotes`, so keep the order of the examples.
+- `ScoreExchange::publish` and `collect` must not run at the same time as each other. The processor guards them with `stateLock`.
+- Parameter changes can arrive on the audio thread, so do not compile in a parameter callback.
 - Latency is zero because `Player` reads the score slightly ahead. Do not report resampler latency, whatever `HANDOFF.md` says.
 - `compileScore` keeps at most 48 segments per note (`kMaxSegs`) and silently drops the rest. Very long text on one note hits this. The plan says never to drop phonemes silently, so the UI should warn or split.
 - `compileScore` skips notes with zero length and drops the earlier of two notes with the same start. The editor should prevent both, or the display and the sound will disagree.
@@ -87,8 +112,6 @@ The Fred recordings are in `fred-samples/`, on the user's machine only. They are
 7. A Windows build for the user to try in Live. Consider giving them one after step 3 too, since they are the only person who can test in Live.
 
 **Check early: keyboard focus.** Hosts can intercept keys typed in a plugin window, especially Space, Tab, Delete and Ctrl+Z. How Live 12 treats them has not been tested. Typing lyrics depends on it, so get an early build to the user that has a text field in it.
-
-Questions worth asking the user before building the UI: default grid and snap, how long songs usually are, whether one plugin should hold a whole song, and whether they prefer Ableton's own piano-roll gestures (double-click to add, for example).
 
 ## Build and test (Linux container)
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "NoteModel.h"
 #include "player.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -35,19 +36,29 @@ public:
     std::atomic<double> shownPpq{0};        // for the editor
     std::atomic<bool> shownPlaying{false};
 
-    static constexpr int kStateVersion = 1;
+    NoteModel notes;                        // message thread
+    void loadExample(int index);            // message thread; can be undone
+    const rv::Lexicon& lexicon() const { return shared->lexicon; }
+
+    static constexpr int kStateVersion = 2; // 1: test tunes only, milestone 2. 2: notes.
 
 private:
     void timerCallback() override;
-    void compileTune();                     // message thread
+    void publish(const std::vector<rv::Note>&); // any thread but the audio thread; takes stateLock
+    void adoptLoadedNotes();                // message thread
+    void flushEdits();                      // message thread
     juce::SharedResourcePointer<SharedLexicon> shared;
     rv::ScoreExchange scores;
     rv::Player player;
     std::vector<float> mono;
-    std::atomic<float>*tuneParam, *voiceParam, *gainParam;
-    std::atomic<double> tuneEnd{0};
-    int compiledTune = -1;
-    juce::CriticalSection compileLock;      // never taken by the audio thread
+    std::atomic<float>*voiceParam, *gainParam;
+    std::atomic<double> songEnd{0};
+    // Hosts may save and load on any thread, but the note model belongs to the message thread.
+    // They meet here: `saved` always holds what a save should contain.
+    juce::CriticalSection stateLock;        // never taken by the audio thread
+    juce::ValueTree saved{NoteModel::kNotes};
+    bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
+    bool edited = false, adopting = false;  // message thread
     double previewPpq = 0;
     float gain = 1;
 };

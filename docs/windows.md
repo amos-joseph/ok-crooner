@@ -17,15 +17,16 @@ The first run downloads JUCE and compiles all of it. Later runs only rebuild wha
 2. Turn on the VST3 custom folder and choose the `VST3` folder that the script printed.
 3. Click Rescan.
 4. In the browser, find RetroVox under Plug-Ins and drag it to a MIDI track.
-5. In Arrangement View, go to bar 1 and press play. No MIDI notes are needed.
+5. Open the plugin window, click Examples and choose a song. In Arrangement View, go to bar 1 and press play. No MIDI notes are needed.
 
-## What to check (milestone 2)
+## What to check (milestone 3, first test build, version 0.2.0)
 
-- Playing from bar 1 sings the tune, in time with Live's metronome.
-- Clicking elsewhere in the timeline, or looping a section, continues from the right place without clicks.
-- Changing the tempo changes the speed but not the pitch.
-- Two tracks can play different test tunes at once.
-- Saving, closing and reopening the set keeps the tune, voice and output settings.
-- Exporting audio sounds the same as playback.
+The bottom right corner of the plugin window should say "version 0.2.0". If it does not, rescan the plug-ins.
 
-The test tunes always start at bar 1 and play once. Live's metronome counts four beats to the bar, while "Daisy Bell" is a waltz with three, so its accents drift against the bar lines. That is expected.
+1. **Keys.** In the key test, click the box on the left and press every key listed. Then click the area on the right and do the same. Keys turn orange when they reach the plugin.
+2. Watch whether Live also reacts, for example by starting playback on Space or undoing something on Ctrl+Z.
+3. Click **Copy results** and paste them into the chat, along with anything Live did.
+4. **An old set.** Open a set saved with the previous version. It should play the same tune as before.
+5. **Saving.** Load an example, save the set, close it and open it again. The notes should still be there.
+
+The examples start at bar 1 and play once. "Daisy Bell" is a waltz with three beats to the bar, so it drifts against Live's four-beat metronome. That is expected.

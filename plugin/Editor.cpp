@@ -1,6 +1,5 @@
 #include "Editor.h"
-
-static const juce::Colour kBack{0xff20241f}, kInk{0xffb8e0a0}, kDim{0xff7c8f72};
+#include "Examples.h"
 
 // A ComboBox must hold its items before the attachment is made, so fill it here.
 static juce::ComboBox& filled(juce::ComboBox& box, juce::AudioProcessorValueTreeState& s, const char* id) {
@@ -10,48 +9,59 @@ static juce::ComboBox& filled(juce::ComboBox& box, juce::AudioProcessorValueTree
 
 RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     : AudioProcessorEditor(p), proc(p),
-      tuneAtt(p.params, "tune", filled(tune, p.params, "tune")),
       voiceAtt(p.params, "voice", filled(voice, p.params, "voice")),
       gainAtt(p.params, "gain", gain) {
-    for (auto* l : {&tuneLabel, &voiceLabel, &gainLabel, &status}) { l->setColour(juce::Label::textColourId, l == &status ? kDim : kInk); addAndMakeVisible(l); }
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&tune, &voice, &gain, &preview}) addAndMakeVisible(c);
+    setLookAndFeel(&theme);
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &examples, &voice, &gain, &status, &keyTest}) addAndMakeVisible(c);
+    status.setColour(juce::Label::textColourId, look::dim);
+    gain.setTitle("Output");
+    voice.setTitle("Voice");
     preview.setClickingTogglesState(true);
     preview.setToggleState(proc.preview, juce::dontSendNotification);
     preview.onClick = [this] { proc.preview = preview.getToggleState(); };
-    setSize(420, 250);
+    undo.onClick = [this] { proc.notes.undo.undo(); timerCallback(); };
+    redo.onClick = [this] { proc.notes.undo.redo(); timerCallback(); };
+    examples.onClick = [this] {
+        juce::PopupMenu m;
+        m.setLookAndFeel(&theme);
+        int id = 0;
+        for (auto* name : kExampleNames) m.addItem(++id, name);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(examples),
+                        [safe = juce::Component::SafePointer<RetroVoxEditor>(this)](int chosen) {
+                            if (safe && chosen > 0) { safe->proc.loadExample(chosen - 1); safe->timerCallback(); }
+                        });
+    };
+    setSize(820, 420);
     startTimerHz(15);
     timerCallback();
 }
 
 void RetroVoxEditor::timerCallback() {
-    const double ppq = proc.shownPpq;
-    status.setText(proc.shownPlaying ? "Playing, beat " + juce::String(ppq + 1, 1) : juce::String("Stopped. Press play in your DAW, or Preview."),
+    undo.setEnabled(proc.notes.undo.canUndo());
+    redo.setEnabled(proc.notes.undo.canRedo());
+    const int count = proc.notes.count();
+    const auto notes = count == 0 ? juce::String("No notes. Load an example.") : juce::String(count) + " notes.";
+    status.setText(notes + (proc.shownPlaying ? " Playing, beat " + juce::String(proc.shownPpq + 1, 1) : juce::String(" Stopped.")),
                    juce::dontSendNotification);
 }
 
 void RetroVoxEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBack);
-    g.setColour(kInk);
-    g.setFont(juce::FontOptions(24.0f, juce::Font::bold));
-    g.drawText("RetroVox", 20, 14, 240, 28, juce::Justification::left);
-    g.setColour(kDim);
+    g.fillAll(look::back);
+    g.setColour(look::text);
+    g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    g.drawText("RetroVox", 12, 10, 100, 26, juce::Justification::left);
+    g.setColour(look::dim);
     g.setFont(juce::FontOptions(13.0f));
-    g.drawText("version " JucePlugin_VersionString, getWidth() - 160, 18, 140, 22, juce::Justification::right);
+    g.drawText("version " JucePlugin_VersionString, getLocalBounds().removeFromBottom(28).reduced(12, 0), juce::Justification::right);
 }
 
 void RetroVoxEditor::resized() {
-    auto r = getLocalBounds().reduced(20).withTrimmedTop(38);
-    auto row = [&](juce::Component& label, juce::Component& c) {
-        auto x = r.removeFromTop(28);
-        label.setBounds(x.removeFromLeft(90));
-        c.setBounds(x);
-        r.removeFromTop(8);
-    };
-    row(tuneLabel, tune);
-    row(voiceLabel, voice);
-    row(gainLabel, gain);
-    auto x = r.removeFromTop(30);
-    preview.setBounds(x.removeFromLeft(90));
-    x.removeFromLeft(10);
-    status.setBounds(x);
+    auto r = getLocalBounds();
+    auto bar = r.removeFromTop(46).reduced(12, 10);
+    bar.removeFromLeft(104);
+    auto left = [&](juce::Component& c, int w) { c.setBounds(bar.removeFromLeft(w)); bar.removeFromLeft(6); };
+    left(preview, 76); left(undo, 58); left(redo, 58); left(examples, 86); left(voice, 110);
+    gain.setBounds(bar);
+    status.setBounds(r.removeFromBottom(28).reduced(8, 0).withTrimmedRight(120));
+    keyTest.setBounds(r.reduced(12, 0));
 }

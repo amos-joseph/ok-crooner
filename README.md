@@ -2,7 +2,7 @@
 
 An open-source singing and speaking synthesizer with a vintage robot voice. Type words, place them on notes, and it sings or speaks them.
 
-**Status:** milestone 2, a minimal plugin that plays fixed test tunes in time with the host. The piano roll comes next. See [HANDOFF-M3.md](HANDOFF-M3.md) for the current state and [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status:** milestone 3 in progress. The plugin plays example songs in time with the host and saves them as notes. The piano roll for writing your own is being built. See [HANDOFF-M3.md](HANDOFF-M3.md) for the current state and [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Build
 
