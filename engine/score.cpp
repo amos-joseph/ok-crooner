@@ -1,5 +1,6 @@
 #include "score.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <set>
 

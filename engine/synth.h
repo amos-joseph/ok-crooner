@@ -1,4 +1,4 @@
-// Klatt-style formant synthesizer core, resampler and offline renderer.
+// Klatt-style formant synthesizer core, with an offline renderer.
 #pragma once
 #include "score.h"
 #include <cstdint>
@@ -46,15 +46,11 @@ private:
     float topF_ = 0, level_ = 1;
 };
 
-// Windowed-sinc sample-rate conversion of a whole buffer, delay compensated.
-std::vector<float> resample(const std::vector<float>& in, double inRate, double outRate);
-std::vector<float> upsampleLinear2x(const std::vector<float>& in); // the vintage converter
-
 // Frames are read slightly ahead because a formant needs a moment to build up after voicing starts.
 constexpr double kFrameLead = 0.0025;
 constexpr double kVintageRate = 11025, kCleanRate = 22050;
 
-// Render [startPpq, endPpq) to mono float. preRoll seconds of lead-in keep the first onset.
+// Render a whole score to mono float, through the same Player that plugins use. preRoll seconds of lead-in keep the first onset.
 std::vector<float> renderScore(const CompiledScore&, double bpm, const VoiceParams&, double outRate,
                                double preRoll = 0.25, double tail = 0.25);
 } // namespace rv

@@ -1,4 +1,5 @@
 #include "synth.h"
+#include <array>
 #include <algorithm>
 #include <cmath>
 
@@ -12,8 +13,8 @@ const float* decimator() { // low-pass for the 8x oversampled glottal source
         std::array<float, 64> h{};
         double sum = 0;
         for (int i = 0; i < 64; ++i) {
-            const double x = (i - 31.5) / 8.0 * 0.92, w = 0.42 - 0.5 * std::cos(2 * M_PI * (i + 0.5) / 64) + 0.08 * std::cos(4 * M_PI * (i + 0.5) / 64);
-            h[size_t(i)] = float(std::sin(M_PI * x) / (M_PI * x) * w);
+            const double x = (i - 31.5) / 8.0 * 0.92, w = 0.42 - 0.5 * std::cos(2 * 3.14159265358979323846 * (i + 0.5) / 64) + 0.08 * std::cos(4 * 3.14159265358979323846 * (i + 0.5) / 64);
+            h[size_t(i)] = float(std::sin(3.14159265358979323846 * x) / (3.14159265358979323846 * x) * w);
             sum += h[size_t(i)];
         }
         for (auto& v : h) v = float(v / sum);
@@ -147,56 +148,4 @@ void KlattCore::render(const Frame& to, const VoiceParams& v, float* out, int n)
     prev_ = to;
 }
 
-std::vector<float> upsampleLinear2x(const std::vector<float>& in) {
-    std::vector<float> out(in.size() * 2);
-    for (size_t i = 0; i < in.size(); ++i) {
-        out[2 * i] = in[i];
-        out[2 * i + 1] = 0.5f * (in[i] + (i + 1 < in.size() ? in[i + 1] : 0));
-    }
-    return out;
-}
-
-std::vector<float> resample(const std::vector<float>& in, double inRate, double outRate) {
-    if (inRate == outRate) return in;
-    const double ratio = inRate / outRate, cut = std::min(1.0, 1 / ratio) * 0.97;
-    const int half = int(std::ceil(24 / cut));
-    // Tabulated windowed sinc, linearly interpolated.
-    constexpr int kRes = 512;
-    std::vector<float> tab(size_t(half) * kRes + 2);
-    for (size_t i = 0; i < tab.size(); ++i) {
-        const double x = double(i) / kRes, a = M_PI * x * cut;
-        const double w = x >= half ? 0 : 0.42 + 0.5 * std::cos(M_PI * x / half) + 0.08 * std::cos(2 * M_PI * x / half);
-        tab[i] = float((i ? std::sin(a) / a : 1.0) * w * cut);
-    }
-    std::vector<float> out(size_t(double(in.size()) / ratio));
-    for (size_t n = 0; n < out.size(); ++n) {
-        const double pos = double(n) * ratio;
-        const long c = long(std::floor(pos));
-        double y = 0;
-        for (long k = std::max(0L, c - half + 1); k <= std::min(long(in.size()) - 1, c + half); ++k) {
-            const double d = std::abs(pos - double(k)) * kRes;
-            const size_t di = size_t(d);
-            if (di + 1 >= tab.size()) continue;
-            y += double(in[size_t(k)]) * (tab[di] + (d - double(di)) * (tab[di + 1] - tab[di]));
-        }
-        out[n] = float(y);
-    }
-    return out;
-}
-
-std::vector<float> renderScore(const CompiledScore& cs, double bpm, const VoiceParams& v, double outRate, double preRoll, double tail) {
-    const double fs = v.vintage ? kVintageRate : kCleanRate;
-    const int block = v.vintage ? 32 : 64; // about 2.9 ms
-    const double dur = preRoll + cs.endPpq * 60 / bpm + tail;
-    const int blocks = int(std::ceil(dur * fs / block));
-    std::vector<float> buf(size_t(blocks) * size_t(block));
-    KlattCore core{float(fs)};
-    core.reset(0);
-    for (int b = 0; b < blocks; ++b) {
-        const double t = double((b + 1) * block) / fs - preRoll + kFrameLead;
-        core.render(evalFrame(cs, t * bpm / 60, bpm, v), v, buf.data() + size_t(b) * size_t(block), block);
-    }
-    if (v.vintage) return resample(upsampleLinear2x(buf), kCleanRate, outRate);
-    return resample(buf, kCleanRate, outRate);
-}
 } // namespace rv

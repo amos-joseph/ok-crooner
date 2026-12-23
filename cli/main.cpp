@@ -1,6 +1,7 @@
 // retrovox-cli: render a score or a sentence to a WAV file.
 #include "../engine/synth.h"
 #include "../third_party/nlohmann/json.hpp"
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>

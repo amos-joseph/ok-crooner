@@ -1,11 +1,21 @@
 // Engine tests. Each group runs as its own ctest entry so that they can run in parallel.
-#include "synth.h"
+#include "player.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <new>
+#include <thread>
+
+// Count allocations on a thread that has asked for it, to prove that the audio path makes none.
+static thread_local bool gWatch = false;
+static thread_local int gAllocs = 0;
+void* operator new(std::size_t n) { if (gWatch) ++gAllocs; if (void* p = std::malloc(n ? n : 1)) return p; throw std::bad_alloc(); }
+void operator delete(void* p) noexcept { if (gWatch && p) ++gAllocs; std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { if (gWatch && p) ++gAllocs; std::free(p); }
 
 using namespace rv;
 static int fails = 0;
@@ -168,6 +178,85 @@ static void ringing() {
     }
 }
 
+static CompiledScore tune(int transpose = 0) {
+    return compileScore({note(0, 1, 48 + transpose, "hello"), note(1, 1, 52 + transpose, "+"), note(2, 2, 55 + transpose, "world"),
+                         note(4, 2, 50 + transpose, "strange"), note(6, 2, 47 + transpose, "machines")}, lex());
+}
+static std::vector<float> play(const CompiledScore& cs, double rate, int block, double ppq, double beats, const VoiceParams& v, double bpm = 120) {
+    Player p; p.prepare(rate);
+    std::vector<float> x(size_t(beats * 60 / bpm * rate));
+    for (size_t i = 0; i < x.size(); i += size_t(block))
+        p.process(&cs, {ppq + double(i) / rate * bpm / 60, bpm, true}, v, x.data() + i, int(std::min(x.size() - i, size_t(block))));
+    return x;
+}
+static float maxStep(const std::vector<float>& x) { float m = 0; for (size_t i = 1; i < x.size(); ++i) m = std::max(m, std::abs(x[i] - x[i - 1])); return m; }
+
+static void stream() {
+    const auto cs = tune();
+    for (bool vintage : {true, false}) {
+        VoiceParams v; v.vintage = vintage;
+        for (double rate : {44100.0, 48000.0, 96000.0}) {
+            const auto ref = play(cs, rate, 512, 0, 9, v);
+            float peak = 0;
+            for (float s : ref) peak = std::max(peak, std::abs(s));
+            CHECK(peak > 0.2f, "silent at %g", rate);
+            for (int block : {32, 64, 333, 2048}) { // the block size must not change the sound
+                const auto x = play(cs, rate, block, 0, 9, v);
+                float d = 0;
+                for (size_t i = 0; i < x.size(); ++i) d = std::max(d, std::abs(x[i] - ref[i]));
+                CHECK(d < 1e-3f, "block %d at %g Hz differs by %g", block, rate, double(d));
+            }
+            const double cents = 1200 * std::log2(measureHz(ref, rate, 1.3, 1.7, hz(55)) / hz(55));
+            CHECK(std::abs(cents) < 3, "%.2f cents at %g Hz", cents, rate);
+        }
+        // Loop, seek, stop, tempo and voice changes: no clicks, and the right place in the song afterwards.
+        const float normal = maxStep(play(cs, 48000, 128, 0, 9, v));
+        Player p; p.prepare(48000);
+        std::vector<float> x;
+        double ppq = 2.5, bpm = 120;
+        auto run = [&](int blocks, bool playing) { for (int b = 0; b < blocks; ++b) { float o[128]; p.process(&cs, {ppq, bpm, playing}, v, o, 128); x.insert(x.end(), o, o + 128); if (playing) ppq += 128 / 48000.0 * bpm / 60; } };
+        run(100, true); ppq = 6.7; run(100, true); ppq = 2.5; run(100, true); bpm = 171; run(100, true); bpm = 60; run(100, true);
+        v.vintage = !v.vintage; run(50, true); v.vintage = !v.vintage; run(50, true);
+        CHECK(maxStep(x) < normal * 1.25f, "click: step %.3f, normal %.3f", double(maxStep(x)), double(normal));
+        run(4, false);
+        x.clear(); run(20, false);
+        for (float s : x) CHECK(s == 0, "sound while stopped");
+        ppq = 0; run(1, true);
+    }
+    // Two players at once do not affect each other.
+    const VoiceParams v;
+    const auto a = tune(), b = tune(5);
+    const auto wantA = play(a, 48000, 128, 0, 8, v), wantB = play(b, 48000, 128, 0, 8, v);
+    std::vector<float> gotA, gotB;
+    std::thread ta([&] { gotA = play(a, 48000, 128, 0, 8, v); }), tb([&] { gotB = play(b, 48000, 128, 0, 8, v); });
+    ta.join(); tb.join();
+    CHECK(gotA == wantA && gotB == wantB && gotA != gotB, "instances interfere");
+}
+
+static void realtime() {
+    const auto cs = tune();
+    Player p; p.prepare(48000);
+    ScoreExchange ex;
+    ex.publish(std::make_unique<CompiledScore>(cs));
+    float o[256];
+    double ppq = 0;
+    gAllocs = 0; gWatch = true;
+    for (int b = 0; b < 1500; ++b) {
+        if (b % 200 == 199) ppq = double(b % 7);
+        VoiceParams v; v.vintage = (b / 300) % 2 == 0;
+        p.process(ex.acquire(), {ppq, 120, b % 400 < 380}, v, o, 256);
+        ppq += 256 / 48000.0 * 2;
+        if (b == 700) { gWatch = false; ex.publish(std::make_unique<CompiledScore>(tune(3))); gWatch = true; }
+    }
+    gWatch = false;
+    CHECK(gAllocs == 0, "%d allocations or frees on the audio thread", gAllocs);
+    // Publish from one thread while another plays.
+    std::atomic<bool> done{false};
+    std::thread audio([&] { double q = 0; while (!done) { p.process(ex.acquire(), {q, 120, true}, {}, o, 256); q += 256 / 48000.0 * 2; if (q > 9) q = 0; } });
+    for (int i = 0; i < 300; ++i) { ex.publish(std::make_unique<CompiledScore>(cs)); std::this_thread::yield(); }
+    done = true; audio.join();
+}
+
 static void determinism() {
     const auto cs = compileScore(layoutSpeech("She sells sea shells. Is this the same?", lex(), 120, 43), lex());
     for (bool vintage : {true, false}) {
@@ -194,7 +283,7 @@ static void robustness() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, std::function<void()>> groups = {{"lexicon", lexicon}, {"syllables", syllables}, {"timing", timing},
-        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"determinism", determinism}, {"robustness", robustness}};
+        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"determinism", determinism}, {"robustness", robustness}};
     for (auto& [name, fn] : groups) if (argc < 2 || name == argv[1]) { fn(); std::printf("%s: %s\n", name.c_str(), fails ? "FAILED" : "ok"); }
     return fails ? 1 : 0;
 }
