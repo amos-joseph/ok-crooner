@@ -2,7 +2,7 @@
 
 An open-source singing and speaking synthesizer with a vintage robot voice. Type words, place them on notes, and it sings or speaks them.
 
-**Status:** milestone 1, the voice prototype. There is a voice engine and a command-line tool, but no plugin yet. See [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status:** milestone 2, a minimal plugin that plays fixed test tunes in time with the host. The piano roll comes next. See [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Build
 
@@ -11,6 +11,10 @@ Needs CMake 3.22+ and a C++17 compiler.
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --config Release --parallel
     ctest --test-dir build -C Release --parallel 8
+
+## Plugin
+
+See [docs/windows.md](docs/windows.md). On Linux, configure with `-DRETROVOX_PLUGIN=ON` and build the `RetroVox_VST3` target.
 
 ## Use
 
