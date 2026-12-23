@@ -1,6 +1,8 @@
 # Retro Speech/Singing VST: Findings and Build Plan
 
-Handoff for a build agent. Written 2026-12-23. No code exists yet.
+> **Milestones 1 and 2 are done. Start with [HANDOFF-M3.md](HANDOFF-M3.md)**, which records what has changed since this plan was written.
+
+Original handoff for a build agent, written 2026-12-23 before any code existed.
 
 Status labels used below:
 
