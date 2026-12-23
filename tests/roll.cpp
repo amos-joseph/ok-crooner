@@ -2,6 +2,7 @@
 #include "../plugin/PianoRoll.h"
 
 void check(bool ok, const juce::String& what);
+const rv::Lexicon& testLexicon();
 
 namespace {
 using juce::ModifierKeys;
@@ -12,7 +13,7 @@ struct Fixture {
     std::vector<int> heard;
     Fixture() {
         view.placed = true;
-        roll = std::make_unique<PianoRoll>(model, view);
+        roll = std::make_unique<PianoRoll>(model, view, testLexicon());
         roll->onAudition = [this](const rv::Note& n) { heard.push_back(n.midiPitch); };
         roll->setSize(1000, 500);
     }

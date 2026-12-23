@@ -8,7 +8,7 @@ Written 2026-12-23. Read this first. `HANDOFF.md` is the original plan: its data
 - **M2 (minimal plugin): built and working in the user's Ableton.** It plays three fixed test tunes.
   - Confirmed by the user in Live: timing against the metronome.
   - Confirmed only by automated tests on Linux: seek, loop, tempo changes, two instances, saved state, offline bounce, 44.1/48/96 kHz, buffers of 32 to 2048. pluginval passes at strictness 10. The user has not reported on these in Live.
-- **M3 (piano roll): in progress.** Done: the note model with undo and state version 2 (step 1), and drawing and editing notes (steps 2 and 3, version 0.3.0). Next: lyrics, then phonemes and note settings, then MIDI import.
+- **M3 (piano roll): built, version 0.4.0. The user has not yet tried the last part in Live** (lyrics, sounds, note settings, MIDI import). They reported 0.3.0 (drawing and editing) as "working as expected".
   - Keyboard focus is settled: in Live, the plugin receives every key we need, both in a text box and in the note area (user's key test of 0.2.0). Whether Live also starts on Space when the plugin declines the key is not yet known.
   - The user has not said whether an old (milestone 2) set opened correctly in Live; only automated tests cover it.
 
@@ -61,11 +61,14 @@ Open:
 | `engine/player.*` | `Player` (real-time, crossfades on jumps) and `ScoreExchange` (lock-free hand-off) |
 | `plugin/NoteModel.*` | The editable notes: trimming, undo, saving, clipboard, insert and delete time |
 | `plugin/Processor.*`, `Editor.*` | JUCE processor and the window |
+| `plugin/Lyrics.*` | Fitting words to notes, splitting, pronunciations |
+| `plugin/NoteStrip.*` | The settings strip under the piano roll |
+| `plugin/MidiImport.*` | Reads melodies from MIDI files |
 | `plugin/PianoRoll.*` | Drawing and gestures. Independent of the processor, so tests drive it directly |
 | `plugin/Look.h`, `Examples.*` | Colours; the example songs |
 | `cli/`, `demos/` | WAV renderer and demo scores |
 | `tests/tests.cpp` | Engine tests, ten groups |
-| `tests/notes.cpp`, `tests/roll.cpp` | Note model and piano roll gesture tests |
+| `tests/notes.cpp`, `roll.cpp`, `lyrics.cpp` | One program: note model, gestures, words, strip and MIDI import |
 | `tests/processor.cpp` | Preview, single notes and window size |
 | `tests/plugin_host.cpp` | Loads the built VST3 and drives it like a DAW |
 | `tools/` | `check-plugin.sh`, `intelligibility.py` |
@@ -89,13 +92,14 @@ Already in the engine and tested: `+` and `-` lyrics, leftover syllables, overla
 - `NoteModel` belongs to the message thread. The host may save and load on any thread, so the processor keeps `saved`, a copy of the notes behind `stateLock`. A load publishes sound at once and the model adopts it on the message thread. An edit reaches the sound and `saved` within 50 ms, or at once when the host saves on the message thread.
 - A note with no lyric is a placeholder: it is saved empty and sung as "la" (`NoteModel::withPlaceholders`).
 - MSVC takes `this` in a nested lambda's capture initializer to be the outer lambda. Make such values before the lambda.
+- `TextEditor::onFocusLost` is called late, from a message. The lyric boxes override `focusLost` instead, because by then the box may be open on another note. Headless tests do not show this; the standalone app under Xvfb with `xdotool` does.
 - Wrap edits made of several calls in `NoteModel::Group`, so that they are one undo step.
 - State version 2 holds a `NOTES` tree. Version 1 (milestone 2) held only a tune number, which `setStateInformation` converts using `exampleNotes`, so keep the order of the examples.
 - `ScoreExchange::publish` and `collect` must not run at the same time as each other. The processor guards them with `stateLock`.
 - Parameter changes can arrive on the audio thread, so do not compile in a parameter callback.
 - Latency is zero because `Player` reads the score slightly ahead. Do not report resampler latency, whatever `HANDOFF.md` says.
-- `compileScore` keeps at most 48 segments per note (`kMaxSegs`) and silently drops the rest. Very long text on one note hits this. The plan says never to drop phonemes silently, so the UI should warn or split.
-- `compileScore` skips notes with zero length and drops the earlier of two notes with the same start. The editor should prevent both, or the display and the sound will disagree.
+- `compileScore` keeps at most 48 segments per note (`kMaxSegs`) and silently drops the rest. Very long text on one note hits this. `Event::cut` records it, and the piano roll shows a warning.
+- `compileScore` skips notes with zero length and drops the earlier of two notes with the same start. `NoteModel` prevents both, and `PianoRoll::refresh` relies on one event per note.
 - Speak words stretch to at most twice their natural length, then go silent.
 - Ableton calls MIDI 60 "C3". The CLI's score files call it "C4". Label the piano roll Ableton's way.
 - If playback or a loop starts exactly on a note, the consonants before the beat are cut. This is accepted for version 1 and documented.
@@ -106,16 +110,6 @@ Already in the engine and tested: `+` and `-` lyrics, leftover syllables, overla
 Not blockers; the user has not raised them. In speech-recognition checks, "puck" was heard as "park", "Judge" as "Jog" and "Vera chewed" was misheard. "All for" in the vintage "Daisy Bell" sometimes comes out as "old for" since syllable-final L was strengthened, although the user prefers the new version.
 
 The Fred recordings are in `fred-samples/`, on the user's machine only. They are git-ignored, for comparison only, and must never be published or copied into the code.
-
-## Suggested order for M3
-
-1. Note model: a ValueTree of notes with stable ids, an UndoManager, conversion to `rv::Note`, state version 2. Test it without a UI.
-2. Drawing the grid, notes, keyboard and playhead, with zoom and scroll.
-3. Mouse editing: draw, select, move, resize, delete, snap, copy and paste.
-4. Lyrics: type on a note, Tab to the next, `+` / `-`, split, paste a line.
-5. Phoneme display and editing, alternates, Sing/Speak switch, per-note vibrato and glide.
-6. MIDI file import.
-7. A Windows build for the user to try in Live. Consider giving them one after step 3 too, since they are the only person who can test in Live.
 
 ## Build and test (Linux container)
 

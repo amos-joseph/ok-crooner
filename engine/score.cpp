@@ -393,7 +393,7 @@ CompiledScore compileScore(std::vector<Note> notes, const Lexicon& lex) {
             if (p == 0 && linkedFrom != Ph::Count && !isVowel(all[0].ph)) c.prev = linkedFrom;
             const size_t before = e.segs.size();
             appendSegments(all[p], c, e.segs);
-            if (e.segs.size() > size_t(kMaxSegs)) { e.segs.resize(before); all.resize(p); break; }
+            if (e.segs.size() > size_t(kMaxSegs)) { e.segs.resize(before); all.resize(p); e.cut = true; break; }
             if (isVowel(all[p].ph)) {
                 // Extra length goes to the main stress; ties go to the later vowel.
                 const int st = all[p].stress == 1 ? 2 : all[p].stress == 2 ? 1 : 0;
@@ -402,6 +402,8 @@ CompiledScore compileScore(std::vector<Note> notes, const Lexicon& lex) {
         }
         if (all.size() <= bodyAt) e.nOnset = int(e.segs.size());
         else if (all.size() <= codaAt) e.nBody = int(e.segs.size()) - e.nOnset;
+
+        e.phones = all;
 
         // A diphthong held over several notes only glides on the last one.
         if (nextHolds)

@@ -13,7 +13,21 @@ String PianoRoll::pitchName(int midi) {
     return names[midi % 12] + String(midi / 12 - 2);
 }
 
-PianoRoll::PianoRoll(NoteModel& m, View& v) : model(m), view(v) {
+PianoRoll::PianoRoll(NoteModel& m, View& v, const rv::Lexicon& lex) : model(m), view(v), lexicon(lex) {
+    addChildComponent(box);
+    box.setSelectAllWhenFocused(true);
+    box.setFont(FontOptions(14.0f));
+    box.setIndents(3, 2);
+    box.onKey = [this](const KeyPress& k) {
+        const int c = k.getKeyCode();
+        if (c == KeyPress::tabKey) stepLyric(k.getModifiers().isShiftDown() ? -1 : 1);
+        else if (c == KeyPress::spaceKey) stepLyric(1);
+        else if (c == KeyPress::returnKey) closeLyric(true, true);
+        else if (c == KeyPress::escapeKey) closeLyric(false, true);
+        else return false;
+        return true;
+    };
+    box.onLeave = [this] { closeLyric(true, false); };
     setWantsKeyboardFocus(true);
     setOpaque(true);
     for (auto* b : {&across, &down}) { b->setAutoHide(false); b->addListener(this); addAndMakeVisible(b); }
@@ -53,6 +67,7 @@ void PianoRoll::limitView() {
     across.setRangeLimits(0, jmax(256.0, end + 64, view.left + wide), dontSendNotification);
     across.setCurrentRange(view.left, wide, dontSendNotification);
     down.setCurrentRange(127.0 - double(view.top), rows, dontSendNotification);
+    moveLyricBox();
     repaint();
 }
 
@@ -99,6 +114,14 @@ void PianoRoll::refresh() {
     if (seen == model.version()) return;
     seen = model.version();
     notes = model.notes();
+    const auto score = rv::compileScore(NoteModel::withPlaceholders(notes), lexicon);
+    sung.assign(notes.size(), {});
+    tooLong.assign(notes.size(), false);
+    for (size_t i = 0; i < notes.size() && score.events.size() == notes.size(); ++i) {
+        sung[i] = rv::toString(score.events[i].phones);
+        tooLong[i] = score.events[i].cut;
+    }
+    if (typing != 0 && std::none_of(notes.begin(), notes.end(), [this](auto& n) { return n.id == typing; })) closeLyric(false, true);
     std::set<uint64_t> alive;
     for (auto& n : notes) if (selected.count(n.id)) alive.insert(n.id);
     selected = std::move(alive);
@@ -132,14 +155,125 @@ std::vector<rv::Note> PianoRoll::chosen() const {
 
 void PianoRoll::listen(const rv::Note& n) { if (view.sound && onAudition) onAudition(n); }
 
+void PianoRoll::hear(uint64_t id) { for (auto& n : notes) if (n.id == id) { listen(n); return; } }
+
+void PianoRoll::reveal(const rv::Note& n) {
+    const double wide = gridArea().getWidth() / view.beatWidth;
+    const float rows = float(gridArea().getHeight()) / view.rowHeight;
+    if (n.startPpq < view.left || n.startPpq > view.left + wide - 100 / view.beatWidth) { view.left = n.startPpq - wide * 0.1; wanderedOff = playing; }
+    if (float(n.midiPitch) > view.top || float(n.midiPitch) < view.top - rows + 2) view.top = float(n.midiPitch) + rows / 2;
+    limitView();
+}
+
+// --- Lyrics ---------------------------------------------------------------------------------
+
+void PianoRoll::editLyric() { if (const auto ns = chosen(); !ns.empty()) editLyric(ns.front().id); }
+
+void PianoRoll::editLyric(uint64_t id) {
+    closeLyric(true, false);
+    for (auto& n : notes) {
+        if (n.id != id) continue;
+        typing = id;
+        selected = {id};
+        box.setText(String::fromUTF8(n.lyric.c_str()), false);
+        box.setVisible(true);
+        reveal(n); // also puts the box in place
+        if (isShowing()) box.grabKeyboardFocus();
+        box.selectAll();
+        return;
+    }
+}
+
+void PianoRoll::moveLyricBox() {
+    if (typing == 0) return;
+    for (auto& n : notes) if (n.id == typing) {
+        const auto r = boundsOf(n);
+        const float h = jmax(22.0f, r.getHeight());
+        box.setBounds(Rectangle<float>(r.getX(), r.getCentreY() - h / 2, jlimit(90.0f, 260.0f, r.getWidth()), h).toNearestInt());
+    }
+}
+
+void PianoRoll::closeLyric(bool keep, bool takeFocus) {
+    if (typing == 0) return;
+    const auto id = typing;
+    const auto text = box.getText();
+    typing = 0; // first, because hiding the box makes it lose focus, which calls this again
+    box.setVisible(false);
+    if (takeFocus && isShowing()) grabKeyboardFocus();
+    if (!keep) return;
+    NoteModel::Ids onward;
+    for (auto& n : notes) if (n.id == id || !onward.empty()) onward.push_back(n.id);
+    typeLyrics(onward, text, true);
+}
+
+void PianoRoll::stepLyric(int by) {
+    const auto id = typing;
+    closeLyric(true, true);
+    for (size_t i = 0; i < notes.size(); ++i) {
+        if (notes[i].id != id) continue;
+        const auto to = int(i) + by;
+        if (to >= 0 && to < int(notes.size())) editLyric(notes[size_t(to)].id);
+        return;
+    }
+}
+
+void PianoRoll::typeLyrics(NoteModel::Ids ids, const String& typed, bool onward) {
+    if (ids.empty()) return;
+    const auto text = typed.trim();
+    const int was = model.version();
+    if (text.containsAnyOf(" \t\r\n")) { // a whole line, pasted
+        const auto left = lyrics::assign(model, ids, text, lexicon);
+        refresh();
+        if (left.words > 0) say(String(left.words) + (left.words == 1 ? " word" : " words") + " left over: not enough notes.");
+        else if (left.notes > 0 && !onward) say(String(left.notes) + (left.notes == 1 ? " note" : " notes") + " left over: they were not changed.");
+        return;
+    }
+    if (onward) model.setLyric(ids.front(), text); // one note
+    else { NoteModel::Group g(model, "Edit lyric"); for (auto id : ids) model.setLyric(id, text); }
+    refresh();
+    if (model.version() != was) hear(ids.front());
+}
+
+void PianoRoll::splitSelected() {
+    const int n = lyrics::split(model, {selected.begin(), selected.end()}, lexicon);
+    refresh();
+    if (n == 0) say("Nothing to split: the selected words have one syllable, or already have a note for each.");
+}
+
+void PianoRoll::setMode(rv::NoteMode mode) {
+    auto ns = chosen();
+    if (ns.empty()) return;
+    for (auto& n : ns) n.mode = mode;
+    model.update(ns, mode == rv::NoteMode::Speak ? "Speak" : "Sing");
+    refresh();
+    listen(ns.front());
+}
+
+void PianoRoll::import(std::vector<rv::Note> ns, const String& message) {
+    for (auto& n : ns) n.startPpq += view.marker;
+    const auto ids = model.replaceRange(std::move(ns), "Import MIDI");
+    selected = {ids.begin(), ids.end()};
+    refresh();
+    if (const auto c = chosen(); !c.empty()) reveal(c.front());
+    say(message);
+}
+
 // --- Commands -------------------------------------------------------------------------------
 
 void PianoRoll::copy() { if (!selected.empty()) SystemClipboard::copyTextToClipboard(NoteModel::toClipboard(chosen())); }
 void PianoRoll::cut() { if (selected.empty()) return; copy(); removeSelected(); }
 void PianoRoll::paste() {
-    const auto ids = model.paste(SystemClipboard::getTextFromClipboard(), view.marker);
-    if (!ids.empty()) selected = {ids.begin(), ids.end()};
+    const auto text = SystemClipboard::getTextFromClipboard();
+    auto ids = model.paste(text, view.marker);
+    if (ids.empty() && text.trim().isNotEmpty()) {
+        if (text.trimStart().startsWithChar('<')) return; // some other program's data
+        if (!selected.empty()) { typeLyrics({selected.begin(), selected.end()}, text, false); return; }
+        ids = lyrics::speak(model, text, view.marker, bpm, lexicon);
+    }
+    if (ids.empty()) return;
+    selected = {ids.begin(), ids.end()};
     refresh();
+    if (const auto c = chosen(); !c.empty()) reveal(c.front());
 }
 void PianoRoll::duplicate() {
     auto ns = chosen();
@@ -204,6 +338,7 @@ bool PianoRoll::keyPressed(const KeyPress& k) {
     else if (code == KeyPress::leftKey) { if (shift) stretch(-gridStep()); else nudge(-gridStep(), 0); }
     else if (code == KeyPress::rightKey) { if (shift) stretch(gridStep()); else nudge(gridStep(), 0); }
     else if (code == KeyPress::escapeKey) { selected.clear(); repaint(); }
+    else if (code == KeyPress::returnKey) editLyric();
     else if (code == 'b' || code == 'B') setDraw(!view.draw);
     else return false;
     return true;
@@ -213,6 +348,11 @@ void PianoRoll::showMenu() {
     PopupMenu m, insert, erase;
     m.setLookAndFeel(&getLookAndFeel());
     const bool any = !selected.empty();
+    m.addItem(7, "Edit lyric", any);
+    m.addItem(8, "Split into syllables", any);
+    m.addItem(9, "Sing", any);
+    m.addItem(10, "Speak", any);
+    m.addSeparator();
     m.addItem(1, "Cut", any);
     m.addItem(2, "Copy", any);
     m.addItem(3, "Paste at start marker");
@@ -237,6 +377,10 @@ void PianoRoll::showMenu() {
         else if (id == 4) r.duplicate();
         else if (id == 5) r.removeSelected();
         else if (id == 6) r.selectAll();
+        else if (id == 7) r.editLyric();
+        else if (id == 8) r.splitSelected();
+        else if (id == 9) r.setMode(rv::NoteMode::Sing);
+        else if (id == 10) r.setMode(rv::NoteMode::Speak);
         else if (id > 200) r.deleteBars(id - 200);
         else if (id > 100) r.insertBars(id - 100);
     });
@@ -254,6 +398,7 @@ void PianoRoll::cancelDrag() {
 
 void PianoRoll::mouseDown(const MouseEvent& e) {
     if (isShowing()) grabKeyboardFocus();
+    closeLyric(true, false);
     refresh();
     if (drag != Drag::none) { cancelDrag(); return; } // a second button during a drag
     downAt = lastAt = e.position;
@@ -474,6 +619,18 @@ void PianoRoll::paint(Graphics& g) {
         lines(bar, look::dim.withAlpha(0.7f));
 
         const bool editing = !moving.empty();
+        // The sounds go under the notes, where a note on the next row down may cover them.
+        if (view.rowHeight >= 12) {
+            g.setFont(FontOptions(jmin(11.0f, view.rowHeight * 0.7f)));
+            for (size_t i = 0; i < notes.size(); ++i) {
+                const auto r = boundsOf(notes[i]);
+                if (r.getRight() < float(kKeys) || r.getX() > float(area.getRight()) || (editing && selected.count(notes[i].id))) continue;
+                const auto under = r.translated(0, view.rowHeight).withLeft(jmax(r.getX(), float(kKeys))).withTrimmedLeft(3);
+                g.setColour(tooLong[i] ? Colours::orangered : look::dim);
+                if (tooLong[i]) g.drawText("too much text", under.withWidth(jmax(80.0f, under.getWidth())), Justification::centredLeft, false);
+                else if (under.getWidth() > 14) g.drawText(sung[i], under, Justification::centredLeft, true);
+            }
+        }
         for (auto& n : notes) if (!(editing && !copying && selected.count(n.id))) drawNote(g, n, selected.count(n.id) > 0);
         for (auto& n : moving) drawNote(g, n, true);
         if (!marquee.isEmpty()) {

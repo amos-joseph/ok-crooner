@@ -29,7 +29,7 @@ juce_add_plugin(RetroVox
   NEEDS_WEB_BROWSER FALSE
   NEEDS_CURL FALSE)
 
-target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp NoteModel.cpp Examples.cpp PianoRoll.cpp)
+target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp NoteModel.cpp Examples.cpp PianoRoll.cpp Lyrics.cpp NoteStrip.cpp MidiImport.cpp)
 target_compile_definitions(RetroVox PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(RetroVox
@@ -38,9 +38,11 @@ target_link_libraries(RetroVox
 
 if(BUILD_TESTING)
   juce_add_console_app(RetroVoxNoteTest)
-  target_sources(RetroVoxNoteTest PRIVATE NoteModel.cpp PianoRoll.cpp "${CMAKE_SOURCE_DIR}/tests/notes.cpp" "${CMAKE_SOURCE_DIR}/tests/roll.cpp")
-  target_compile_definitions(RetroVoxNoteTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-  target_link_libraries(RetroVoxNoteTest PRIVATE retrovox_engine juce::juce_gui_basics juce::juce_recommended_config_flags)
+  target_sources(RetroVoxNoteTest PRIVATE NoteModel.cpp PianoRoll.cpp Lyrics.cpp NoteStrip.cpp MidiImport.cpp
+    "${CMAKE_SOURCE_DIR}/tests/notes.cpp" "${CMAKE_SOURCE_DIR}/tests/lyrics.cpp" "${CMAKE_SOURCE_DIR}/tests/roll.cpp")
+  target_compile_definitions(RetroVoxNoteTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    RV_DICT_PATH="${CMAKE_SOURCE_DIR}/data/cmudict.dict")
+  target_link_libraries(RetroVoxNoteTest PRIVATE retrovox_engine juce::juce_gui_basics juce::juce_audio_basics juce::juce_recommended_config_flags)
   add_test(NAME notes COMMAND RetroVoxNoteTest)
 
   juce_add_console_app(RetroVoxProcessorTest)

@@ -44,6 +44,8 @@ struct Event {                  // one syllable (or held vowel, or whole word) o
     int nOnset = 0, nBody = 0;
     int mainVowel = -1;         // index in segs that takes the extra length
     float onsetDur = 0, codaDur = 0, bodyFixed = 0, bodyVowels = 0; // natural seconds
+    std::vector<Phoneme> phones; // what is sung here, for display
+    bool cut = false;           // too much text for one note: the rest is not sung
     bool holds = false;         // a "-" note: joined to the previous vowel
     // Speak melody
     double phraseStart = 0, phraseEnd = 1;

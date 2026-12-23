@@ -26,6 +26,9 @@ public:
     // The notes given stay whole. Whatever they cover is trimmed, or removed if nothing is left.
     // Notes whose id is 0 or unknown are added. Returns the ids, in time order.
     Ids place(std::vector<rv::Note>, const juce::String& name = "Add notes");
+    // Changes words or settings, not times. With `sameStep`, joins the undo step before it, as when dragging a slider.
+    void update(const std::vector<rv::Note>&, const juce::String& name, bool sameStep = false);
+    Ids replaceRange(std::vector<rv::Note>, const juce::String& name); // also clears the gaps between the new notes
     void remove(const Ids&);
     void clear();
     void setLyric(uint64_t id, const juce::String&); // also clears pronunciation edits, which belong to the old word

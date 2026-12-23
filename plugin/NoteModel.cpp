@@ -131,6 +131,25 @@ NoteModel::Ids NoteModel::place(std::vector<rv::Note> winners, const String& nam
     return ids;
 }
 
+void NoteModel::update(const std::vector<rv::Note>& ns, const String& name, bool sameStep) {
+    if (!sameStep) step(name);
+    for (auto n : ns)
+        if (auto t = find(n.id); t.isValid()) { n.startPpq = t[kStart]; n.lengthPpq = t[kLength]; write(t, n, &undo); }
+}
+
+NoteModel::Ids NoteModel::replaceRange(std::vector<rv::Note> ns, const String& name) {
+    ns = tidy(std::move(ns));
+    if (ns.empty()) return {};
+    Group g(*this, name);
+    // One note over the whole range pushes everything else out of it.
+    rv::Note all;
+    all.startPpq = ns.front().startPpq;
+    all.lengthPpq = endOf(ns.back()) - all.startPpq;
+    remove(place({all}));
+    for (auto& n : ns) n.id = 0;
+    return place(std::move(ns));
+}
+
 void NoteModel::remove(const Ids& ids) {
     step("Delete notes");
     for (auto id : ids) if (auto t = find(id); t.isValid()) tree.removeChild(t, &undo);

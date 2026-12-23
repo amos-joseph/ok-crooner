@@ -19,9 +19,9 @@ The first run downloads JUCE and compiles all of it. Later runs only rebuild wha
 4. In the browser, find RetroVox under Plug-Ins and drag it to a MIDI track.
 5. Open the plugin window, click Examples and choose a song. In Arrangement View, go to bar 1 and press play. No MIDI notes are needed.
 
-## Using the piano roll (version 0.3.0)
+## Using the piano roll
 
-Words cannot be typed yet; that comes next. New notes sing "la".
+A new note sings "la" until you give it a word.
 
 | To do this | Do this |
 |---|---|
@@ -42,15 +42,28 @@ Words cannot be typed yet; that comes next. New notes sing "la".
 
 A note you move or add stays whole, and shortens or replaces whatever it lands on. Bar numbers assume that the whole song has the same time signature as the current position.
 
-## What to check (second milestone 3 test build)
+## Words
 
-The bottom right corner of the plugin window should say "version 0.3.0".
+- Select a note and press Enter to type its word. Space or Tab goes to the next note, Shift+Tab goes back, Enter finishes and Escape cancels.
+- `+` sings the word's next syllable. `-` holds the vowel at a new pitch.
+- **Split** divides the selected words into one note per syllable.
+- To paste a line of text, select the notes first and press Ctrl+V. Each note gets one syllable. With nothing selected, the line is spoken from the start marker, at a natural speed for the current tempo.
+- **Sing** and **Speak** switch the selected notes. Sung notes are orange, spoken ones blue.
+- The sounds of each note are shown under it. If a word is pronounced wrongly, try **Other** for the dictionary's alternatives, or edit the Sounds box. **Sound list** shows all 39 sounds. Clear the box to go back to the dictionary.
+- The sliders apply to every selected note. Double-click one to reset it.
 
-1. Draw a short melody, then move, resize, copy and delete some notes. Does anything feel different from Live's own piano roll?
-2. Do you hear each note as you add it or change its pitch, with Live stopped?
-3. Click in the piano roll and press Space. Does Live start and stop?
-4. Edit notes while Live is playing. Are there any clicks or dropouts?
-5. Does the playhead follow Live, and do the bar numbers agree?
-6. Drag the corner to resize the window, then save, close and reopen the set. Are the notes and the window size the same?
+## MIDI files
 
-The examples start at bar 1. "Daisy Bell" has three beats to the bar, so it drifts against a 4/4 set.
+Click **Import MIDI**, or drag a file onto the window. The melody goes in at the start marker and replaces only the bars it covers. Chords keep their highest note. Lyrics in the file are used, and its tempo is ignored.
+
+## What to check (milestone 3, final build)
+
+The bottom right corner of the plugin window should say "version 0.4.0".
+
+1. Draw a few notes and type a line of words with Space between them. Does each word land on its note?
+2. Paste a line of lyrics onto selected notes, and paste a sentence with nothing selected.
+3. Switch some notes to Speak. Try vibrato and glide.
+4. Correct the sound of a word, with Other or the Sounds box.
+5. Import a MIDI melody. Try dragging the file in as well as the button.
+6. Save, close and reopen the set. Is everything still there?
+7. Export the song. Does it sound the same as playback?
