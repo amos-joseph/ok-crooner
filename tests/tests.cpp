@@ -1,5 +1,5 @@
 // Engine tests. Each group runs as its own ctest entry so that they can run in parallel.
-#include "player.h"
+#include "audition.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -257,6 +257,36 @@ static void realtime() {
     done = true; audio.join();
 }
 
+static void audition() {
+    std::vector<Note> song = {note(4, 1, 48, "hello"), note(5, 1, 52, "+"), note(6, 4, 55, "-"), note(10, 1, 50, "robot")};
+    for (size_t i = 0; i < song.size(); ++i) song[i].id = i + 1;
+    auto one = [&](Note t) { return compileAudition(song, t, lex(), 120); };
+    auto sounds = [](const CompiledScore& c) { std::string s; for (auto& e : c.events) for (auto& g : e.segs) s += std::string(phName(g.ph)) + " "; return s; };
+    CHECK(sounds(one(song[1])).find("L OW") == 0, "%s", sounds(one(song[1])).c_str());
+    CHECK(sounds(one(song[2])).find("OW") == 0, "%s", sounds(one(song[2])).c_str());
+    CHECK(sounds(one(song[0])).find("AH") != std::string::npos && sounds(one(song[0])).find("OW") == std::string::npos, "%s", sounds(one(song[0])).c_str());
+    auto up = song[1]; up.midiPitch = 60; up.startPpq = 40;
+    CHECK(one(up).events.size() == 1 && one(up).events[0].pitch == 60, "dragged pitch");
+    CHECK(one(song[2]).events[0].end == 8, "long notes are cut to a second, %g", one(song[2]).events[0].end);
+    auto fresh = note(20, 0.25, 57, "la");
+    CHECK(one(fresh).events.size() == 1, "a note that is not in the song yet");
+
+    Auditioner a; a.prepare(48000);
+    float o[256];
+    auto run = [&](bool allowed, int blocks) { float p = 0; gWatch = true; for (int b = 0; b < blocks; ++b) { a.process(allowed, 120, {}, o, 256); for (float x : o) p = std::max(p, std::abs(x)); } gWatch = false; return p; };
+    gAllocs = 0;
+    CHECK(run(true, 20) == 0, "silent before the first request");
+    a.play(one(song[0]));
+    CHECK(run(true, 60) > 0.1f, "plays");
+    run(true, 200);
+    CHECK(run(true, 50) == 0, "ends");
+    a.collect(); a.play(one(song[3]));
+    CHECK(run(false, 50) == 0 && run(true, 50) == 0, "dropped while the song plays");
+    a.play(one(song[3])); a.play(one(song[1]));
+    CHECK(run(true, 60) > 0.1f, "two requests at once");
+    CHECK(gAllocs == 0, "%d allocations on the audio thread", gAllocs);
+}
+
 static void determinism() {
     const auto cs = compileScore(layoutSpeech("She sells sea shells. Is this the same?", lex(), 120, 43), lex());
     for (bool vintage : {true, false}) {
@@ -283,7 +313,7 @@ static void robustness() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, std::function<void()>> groups = {{"lexicon", lexicon}, {"syllables", syllables}, {"timing", timing},
-        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"determinism", determinism}, {"robustness", robustness}};
+        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"audition", audition}, {"determinism", determinism}, {"robustness", robustness}};
     for (auto& [name, fn] : groups) if (argc < 2 || name == argv[1]) { fn(); std::printf("%s: %s\n", name.c_str(), fails ? "FAILED" : "ok"); }
     return fails ? 1 : 0;
 }

@@ -26,7 +26,7 @@ RetroVoxProcessor::RetroVoxProcessor()
 }
 
 void RetroVoxProcessor::publish(const std::vector<rv::Note>& ns) {
-    auto s = std::make_unique<rv::CompiledScore>(rv::compileScore(ns, shared->lexicon));
+    auto s = std::make_unique<rv::CompiledScore>(rv::compileScore(NoteModel::withPlaceholders(ns), shared->lexicon));
     const juce::ScopedLock sl(stateLock);
     songEnd = s->endPpq;
     scores.publish(std::move(s));
@@ -65,15 +65,23 @@ void RetroVoxProcessor::loadExample(int index) {
     notes.place(exampleNotes(index, shared->lexicon));
 }
 
+void RetroVoxProcessor::audition(const rv::Note& n) {
+    if (shownPlaying) return;
+    auditioner.play(rv::compileAudition(NoteModel::withPlaceholders(notes.notes()), NoteModel::withPlaceholders({n})[0],
+                                        shared->lexicon, bpmNow));
+}
+
 void RetroVoxProcessor::timerCallback() {
     adoptLoadedNotes();
     flushEdits();
     const juce::ScopedLock sl(stateLock);
     scores.collect();
+    auditioner.collect();
 }
 
 void RetroVoxProcessor::prepareToPlay(double sampleRate, int maxBlock) {
     player.prepare(sampleRate);
+    auditioner.prepare(sampleRate);
     mono.assign(size_t(juce::jmax(1, maxBlock)), 0.0f);
     gain = juce::Decibels::decibelsToGain(gainParam->load());
     setLatencySamples(0); // the player reads the score ahead of time instead of delaying the output
@@ -95,23 +103,31 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         if (auto pos = ph->getPosition()) {
             t.bpm = pos->getBpm().orFallback(120.0);
             if (!(t.bpm >= 1)) t.bpm = 120;
+            if (auto sig = pos->getTimeSignature(); sig && sig->numerator > 0 && sig->denominator > 0) { beatsPerBar = sig->numerator; beatUnit = sig->denominator; }
             if (auto ppq = pos->getPpqPosition()) { t.ppq = *ppq; t.playing = pos->getIsPlaying(); }
             else if (auto sec = pos->getTimeInSeconds()) { t.ppq = *sec * t.bpm / 60; t.playing = pos->getIsPlaying(); }
         }
     const double ppqPerSample = t.bpm / 60.0 / getSampleRate();
-    if (t.playing) previewPpq = 0;
+    bpmNow = t.bpm;
+    if (t.playing) preview = previewing = false; // the host takes over
     else if (preview.load()) {
+        const double from = marker.load();
+        if (!previewing || std::abs(from - previewFrom) > 1e-9) previewPpq = previewFrom = from; // begin, or the marker moved
+        previewing = true;
         t.ppq = previewPpq;
         t.playing = true;
         previewPpq += buffer.getNumSamples() * ppqPerSample;
-        if (previewPpq > songEnd.load() + 1) previewPpq = 0;
-    } else previewPpq = 0;
+        if (previewPpq > songEnd.load() + 0.5) preview = previewing = false;
+    } else previewing = false;
 
     rv::VoiceParams v;
     v.vintage = voiceParam->load() < 0.5f;
     const float target = juce::Decibels::decibelsToGain(gainParam->load());
     const rv::CompiledScore* score = scores.acquire();
     const int total = buffer.getNumSamples(), chunk = int(mono.size());
+    auto mix = [&](int at, int n, float from, float to) {
+        for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.addFromWithRamp(c, at, mono.data(), n, from, to);
+    };
     for (int at = 0; at < total; at += chunk) { // some hosts exceed the size they promised
         const int n = juce::jmin(chunk, total - at);
         rv::Transport part = t;
@@ -119,7 +135,9 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         player.process(score, part, v, mono.data(), n);
         const float to = gain + (target - gain) * float(at + n) / float(total);
         const float from = gain + (target - gain) * float(at) / float(total);
-        for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.addFromWithRamp(c, at, mono.data(), n, from, to);
+        mix(at, n, from, to);
+        auditioner.process(!t.playing, t.bpm, v, mono.data(), n);
+        mix(at, n, from, to);
     }
     gain = target;
     shownPpq = t.ppq;
@@ -130,6 +148,8 @@ void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
     if (juce::MessageManager::existsAndIsCurrentThread()) { adoptLoadedNotes(); flushEdits(); }
     auto state = params.copyState();
     state.setProperty("version", kStateVersion, nullptr);
+    state.setProperty("width", editorWidth.load(), nullptr);
+    state.setProperty("height", editorHeight.load(), nullptr);
     {
         const juce::ScopedLock sl(stateLock);
         state.appendChild(saved.createCopy(), nullptr);
@@ -150,6 +170,8 @@ void RetroVoxProcessor::setStateInformation(const void* data, int size) {
             tree = NoteModel::toTree(exampleNotes(juce::jlimit(0, 2, juce::roundToInt(double(tune["value"]))), shared->lexicon));
         state.removeChild(tune, nullptr);
     }
+    editorWidth = int(state.getProperty("width", editorWidth.load())); // the editor limits these
+    editorHeight = int(state.getProperty("height", editorHeight.load()));
     params.replaceState(state);
     const auto ns = NoteModel::toNotes(tree);
     {

@@ -8,7 +8,9 @@ Written 2026-12-23. Read this first. `HANDOFF.md` is the original plan: its data
 - **M2 (minimal plugin): built and working in the user's Ableton.** It plays three fixed test tunes.
   - Confirmed by the user in Live: timing against the metronome.
   - Confirmed only by automated tests on Linux: seek, loop, tempo changes, two instances, saved state, offline bounce, 44.1/48/96 kHz, buffers of 32 to 2048. pluginval passes at strictness 10. The user has not reported on these in Live.
-- **M3 (piano roll): in progress.** Step 1 is done: the note model with undo, state version 2, and a key-test screen (version 0.2.0). The result of the key test in Live is needed before lyric typing is settled.
+- **M3 (piano roll): in progress.** Done: the note model with undo and state version 2 (step 1), and drawing and editing notes (steps 2 and 3, version 0.3.0). Next: lyrics, then phonemes and note settings, then MIDI import.
+  - Keyboard focus is settled: in Live, the plugin receives every key we need, both in a text box and in the note area (user's key test of 0.2.0). Whether Live also starts on Space when the plugin declines the key is not yet known.
+  - The user has not said whether an old (milestone 2) set opened correctly in Live; only automated tests cover it.
 
 Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 
@@ -54,15 +56,17 @@ Open:
 | `engine/phonemes.*` | 39 phonemes, acoustic targets, expansion into segments (closure, burst, breath) |
 | `engine/lexicon.*` | Dictionary, letter-to-sound, numbers, syllables |
 | `engine/score.*` | `Note`, `compileScore`, `evalFrame` (pure function of position), `placeSegments`, `layoutSpeech` |
+| `engine/audition.*` | Plays one note alone, as it sounds in its word |
 | `engine/synth.*` | Klatt core and `renderScore` |
 | `engine/player.*` | `Player` (real-time, crossfades on jumps) and `ScoreExchange` (lock-free hand-off) |
 | `plugin/NoteModel.*` | The editable notes: trimming, undo, saving, clipboard, insert and delete time |
 | `plugin/Processor.*`, `Editor.*` | JUCE processor and the window |
-| `plugin/KeyTest.*` | Temporary key-test screen; remove it once the piano roll is in |
+| `plugin/PianoRoll.*` | Drawing and gestures. Independent of the processor, so tests drive it directly |
 | `plugin/Look.h`, `Examples.*` | Colours; the example songs |
 | `cli/`, `demos/` | WAV renderer and demo scores |
 | `tests/tests.cpp` | Engine tests, ten groups |
-| `tests/notes.cpp` | Note model tests |
+| `tests/notes.cpp`, `tests/roll.cpp` | Note model and piano roll gesture tests |
+| `tests/processor.cpp` | Preview, single notes and window size |
 | `tests/plugin_host.cpp` | Loads the built VST3 and drives it like a DAW |
 | `tools/` | `check-plugin.sh`, `intelligibility.py` |
 | `build-windows.ps1`, `docs/windows.md` | Windows build and Live instructions |
@@ -83,6 +87,8 @@ Already in the engine and tested: `+` and `-` lyrics, leftover syllables, overla
 
 - **Never change the plugin codes** `Rvox` / `Rvs1` in `plugin/CMakeLists.txt`. Hosts use them to find the plugin in saved projects.
 - `NoteModel` belongs to the message thread. The host may save and load on any thread, so the processor keeps `saved`, a copy of the notes behind `stateLock`. A load publishes sound at once and the model adopts it on the message thread. An edit reaches the sound and `saved` within 50 ms, or at once when the host saves on the message thread.
+- A note with no lyric is a placeholder: it is saved empty and sung as "la" (`NoteModel::withPlaceholders`).
+- MSVC takes `this` in a nested lambda's capture initializer to be the outer lambda. Make such values before the lambda.
 - Wrap edits made of several calls in `NoteModel::Group`, so that they are one undo step.
 - State version 2 holds a `NOTES` tree. Version 1 (milestone 2) held only a tune number, which `setStateInformation` converts using `exampleNotes`, so keep the order of the examples.
 - `ScoreExchange::publish` and `collect` must not run at the same time as each other. The processor guards them with `stateLock`.
@@ -110,8 +116,6 @@ The Fred recordings are in `fred-samples/`, on the user's machine only. They are
 5. Phoneme display and editing, alternates, Sing/Speak switch, per-note vibrato and glide.
 6. MIDI file import.
 7. A Windows build for the user to try in Live. Consider giving them one after step 3 too, since they are the only person who can test in Live.
-
-**Check early: keyboard focus.** Hosts can intercept keys typed in a plugin window, especially Space, Tab, Delete and Ctrl+Z. How Live 12 treats them has not been tested. Typing lyrics depends on it, so get an early build to the user that has a text field in it.
 
 ## Build and test (Linux container)
 

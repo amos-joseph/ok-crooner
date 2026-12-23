@@ -1,0 +1,105 @@
+// The piano roll: draws the notes and turns mouse and keyboard gestures into edits of the note model.
+// It knows nothing of the processor, so the tests can drive it without a window.
+#pragma once
+#include "Look.h"
+#include "NoteModel.h"
+#include <optional>
+#include <set>
+
+class PianoRoll : public juce::Component, private juce::ScrollBar::Listener {
+public:
+    // Outlives the window, so that reopening it shows the same place.
+    struct View {
+        double left = 0;            // quarter note at the left edge
+        double beatWidth = 80;      // pixels per quarter note
+        float top = 76;             // pitch at the top edge; that row is fully visible
+        float rowHeight = 16;
+        double grid = 0.25;         // quarter notes; 0 = snap off
+        double marker = 0;          // where Preview and Paste start
+        bool draw = false, follow = true, sound = true, placed = false;
+    };
+    static constexpr int kKeys = 56, kRuler = 24, kBar = 12;
+
+    PianoRoll(NoteModel&, View&);
+
+    std::function<void(const rv::Note&)> onAudition;
+    std::function<void()> onViewChange;     // marker or draw mode changed
+
+    void setTransport(double ppq, bool playing, int beatsPerBar, int beatUnit);
+    void refresh();                         // picks up edits made elsewhere, such as undo
+    void setGrid(double);
+    void setDraw(bool);
+    void showNotes();                       // scrolls to the notes
+    const std::set<uint64_t>& selection() const { return selected; }
+    static juce::String pitchName(int midi); // 60 = C3, as in Live
+
+    void cut();
+    void copy();
+    void paste();
+    void duplicate();
+    void removeSelected();
+    void selectAll();
+    void nudge(double beats, int semitones);
+    void stretch(double beats);
+    void insertBars(int);
+    void deleteBars(int);
+
+    float xOf(double beat) const { return float(kKeys + (beat - view.left) * view.beatWidth); }
+    float yOf(int pitch) const { return float(kRuler) + (view.top - float(pitch)) * view.rowHeight; }
+    double beatAt(float x) const { return view.left + double(x - float(kKeys)) / view.beatWidth; }
+    int pitchAt(float y) const;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseMagnify(const juce::MouseEvent&, float) override;
+    void focusGained(FocusChangeType) override { repaint(); }
+    void focusLost(FocusChangeType) override { repaint(); }
+
+private:
+    enum class Drag { none, move, left, right, create, marquee, ruler, keys };
+    struct Hit { const rv::Note* note = nullptr; Drag part = Drag::none; };
+    Hit hitTest(juce::Point<float>) const;
+    juce::Rectangle<float> boundsOf(const rv::Note&) const;
+    juce::Rectangle<int> gridArea() const;
+    void updateDrag(juce::Point<float>, juce::ModifierKeys);
+    void cancelDrag();
+    void showMenu();
+    void listen(const rv::Note&);
+    double snap(double beat, bool bypass) const;
+    double gridStep() const { return view.grid > 0 ? view.grid : 0.25; }
+    double barLength() const { return 4.0 * num / den; }
+    std::vector<rv::Note> chosen() const;
+    void scrollBy(double beats, float rows);
+    void zoomTime(double factor, float atX);
+    void zoomPitch(float factor, float atY);
+    void limitView();
+    void scrollBarMoved(juce::ScrollBar*, double) override;
+    void drawNote(juce::Graphics&, const rv::Note&, bool isSelected) const;
+
+    NoteModel& model;
+    View& view;
+    std::vector<rv::Note> notes;            // copy of the model, sorted
+    int seen = -1;
+    std::set<uint64_t> selected;
+
+    Drag drag = Drag::none;
+    std::vector<rv::Note> before, moving;   // the notes being dragged, as they were and as they will be
+    rv::Note grabbed;
+    double downBeat = 0;
+    int downPitch = 0, heardPitch = -1;
+    juce::Point<float> downAt, lastAt;
+    bool dragged = false, copying = false, narrow = false;
+    std::set<uint64_t> marqueeBase;
+    juce::Rectangle<float> marquee;
+
+    double playPpq = 0;
+    bool playing = false, wanderedOff = false; // the user scrolled away from the playhead
+    int num = 4, den = 4;
+    juce::ScrollBar across{false}, down{true};
+};

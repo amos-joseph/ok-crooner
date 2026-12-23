@@ -3,8 +3,10 @@
 #include <iostream>
 #include <limits>
 
-static int fails = 0;
-static void check(bool ok, const juce::String& what) { std::cout << (ok ? "ok    " : "FAIL  ") << what << std::endl; fails += !ok; }
+int fails = 0;
+void check(bool ok, const juce::String& what);
+void testRoll(); // roll.cpp
+void check(bool ok, const juce::String& what) { std::cout << (ok ? "ok    " : "FAIL  ") << what << std::endl; fails += !ok; }
 static rv::Note note(double s, double len, const char* lyric, int pitch = 60) {
     rv::Note n; n.startPpq = s; n.lengthPpq = len; n.lyric = lyric; n.midiPitch = pitch; return n;
 }
@@ -123,6 +125,7 @@ int main() {
         const auto ms = juce::Time::getMillisecondCounterHiRes() - t;
         check(m.notes()[0].midiPitch == 60 && ms < 2000, "2000 notes: add, move and undo in " + juce::String(ms, 0) + " ms");
     }
+    testRoll();
     std::cout << (fails ? "FAILED" : "all passed") << std::endl;
     return fails ? 1 : 0;
 }

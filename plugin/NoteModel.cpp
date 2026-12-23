@@ -181,3 +181,8 @@ NoteModel::Ids NoteModel::paste(const String& text, double at) {
     for (auto& n : ns) { n.id = 0; n.startPpq += at; }
     return place(std::move(ns), "Paste notes");
 }
+
+std::vector<rv::Note> NoteModel::withPlaceholders(std::vector<rv::Note> ns) {
+    for (auto& n : ns) if (isBlank(n)) n.lyric = kPlaceholder;
+    return ns;
+}

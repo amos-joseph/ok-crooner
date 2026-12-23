@@ -1,6 +1,7 @@
 #pragma once
 #include "NoteModel.h"
-#include "player.h"
+#include "PianoRoll.h"
+#include "audition.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
 // The dictionary is read-only and large, so all instances in a project share one copy.
@@ -32,8 +33,13 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState params;
-    std::atomic<bool> preview{false};       // plays without the host transport
+    void audition(const rv::Note&);         // message thread; plays one note if the song is stopped
+    std::atomic<bool> preview{false};       // plays without the host transport, from `marker`; ends itself
+    std::atomic<double> marker{0};
     std::atomic<double> shownPpq{0};        // for the editor
+    std::atomic<int> beatsPerBar{4}, beatUnit{4};
+    std::atomic<int> editorWidth{1000}, editorHeight{600}; // saved with the project
+    PianoRoll::View view;                   // message thread; keeps the view while the window is closed
     std::atomic<bool> shownPlaying{false};
 
     NoteModel notes;                        // message thread
@@ -50,6 +56,8 @@ private:
     juce::SharedResourcePointer<SharedLexicon> shared;
     rv::ScoreExchange scores;
     rv::Player player;
+    rv::Auditioner auditioner;
+    std::atomic<double> bpmNow{120};
     std::vector<float> mono;
     std::atomic<float>*voiceParam, *gainParam;
     std::atomic<double> songEnd{0};
@@ -59,6 +67,7 @@ private:
     juce::ValueTree saved{NoteModel::kNotes};
     bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
     bool edited = false, adopting = false;  // message thread
-    double previewPpq = 0;
+    double previewPpq = 0, previewFrom = 0; // audio thread
+    bool previewing = false;                // audio thread
     float gain = 1;
 };

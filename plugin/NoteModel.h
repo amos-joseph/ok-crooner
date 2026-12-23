@@ -34,6 +34,12 @@ public:
     static juce::String toClipboard(std::vector<rv::Note>);
     Ids paste(const juce::String&, double at);  // empty if the text is not RetroVox notes
 
+    int version() const { return edits; }       // changes with every edit
+    // What to sing: notes without a word yet sing "la".
+    static std::vector<rv::Note> withPlaceholders(std::vector<rv::Note>);
+    static bool isBlank(const rv::Note& n) { return n.lyric.empty() && n.phonemeOverride.empty(); }
+    static constexpr const char* kPlaceholder = "la";
+
     juce::UndoManager undo;
     std::function<void()> onChange;             // may be called several times for one edit
 
@@ -48,8 +54,8 @@ private:
     void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree&) override { changed(); }
     void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree&, int) override { changed(); }
     void valueTreeChildOrderChanged(juce::ValueTree&, int, int) override { changed(); }
-    void changed() { if (onChange) onChange(); }
+    void changed() { ++edits; if (onChange) onChange(); }
 
     juce::ValueTree tree{kNotes};
-    int depth = 0;
+    int depth = 0, edits = 0;
 };
