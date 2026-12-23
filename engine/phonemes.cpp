@@ -186,6 +186,13 @@ void appendSegments(Phoneme p, const SegContext& ctx, std::vector<Seg>& out) {
         if (p.ph == Ph::L && (ctx.wordFinal || (ctx.next != Ph::Count && !isVowel(ctx.next)))) {
             s.v[pF1] = 420; s.v[pF2] = 850; s.v[pF3] = 2700; s.v[pAV] = 0.65f; s.ext = 0.07f; // dark L
         }
+        // After a vowel, L and R belong to the syllable's core: long, strong and gradual ("all for").
+        const bool postVowel = (p.ph == Ph::L || p.ph == Ph::R) && ctx.prev != Ph::Count && isVowel(ctx.prev) &&
+                               (ctx.wordFinal || (ctx.next != Ph::Count && !isVowel(ctx.next)));
+        if (postVowel) {
+            s.dur = 0.1f; s.v[pAV] = 0.85f; s.ext = 0.09f; s.intl = 0.03f; s.ampT = 0.025f;
+            if (p.ph == Ph::R) { s.v[pF1] = 430; s.v[pF2] = 1200; s.v[pF3] = 1650; }
+        }
         switch (p.ph) {
             case Ph::S: setFric(s, kS); break;
             case Ph::Z: setFric(s, kS, -6); break;
@@ -199,7 +206,7 @@ void appendSegments(Phoneme p, const SegContext& ctx, std::vector<Seg>& out) {
         }
         // Consonants are shorter in clusters.
         const bool cluster = (ctx.prev != Ph::Count && !isVowel(ctx.prev)) || (ctx.next != Ph::Count && !isVowel(ctx.next));
-        if (cluster) s.dur *= 0.8f;
+        if (cluster && !postVowel) s.dur *= 0.8f;
         out.push_back(s);
         return;
     }

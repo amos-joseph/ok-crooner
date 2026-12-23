@@ -84,6 +84,7 @@ private:
     float c_;
 };
 
+constexpr float kVoiced = 0.3f;
 constexpr double kJoin = 0.004; // segments closer than this are contiguous
 
 float notePitch(const CompiledScore& cs, int i, double t, double ppq, double spq, const VoiceParams& v) {
@@ -226,7 +227,16 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     const float gain = E.gain, pgain = P.s ? cs.events[size_t(P.ev)].gain : 0;
     for (int k : amps) {
         float prev = P.s ? P.s->v[size_t(k)] * pgain : 0;
-        x[k] = x[k] * gain + w * (prev - x[k] * gain);
+        x[k] = x[k] * gain;
+        if (k == pAV && P.s && prev > kVoiced && x[k] > kVoiced) prev = 0.5f * (prev + x[k]);
+        x[k] += w * (prev - x[k]);
+    }
+    // Between two voiced sounds, start changing level before the boundary, along with the formants.
+    // Otherwise the voice swells as F1 drops onto the fundamental.
+    if (N.s) {
+        const float mine = S.v[pAV] * gain, next = N.s->v[pAV] * cs.events[size_t(N.ev)].gain;
+        if (mine > kVoiced && next > kVoiced)
+            x[pAV] += (1 - ease(left / std::min(0.03f, len * 0.5f))) * 0.5f * (next - mine);
     }
     // Fade into silence rather than stopping dead.
     if (!N.s) {
