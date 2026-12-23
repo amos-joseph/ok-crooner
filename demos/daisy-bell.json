@@ -1,0 +1,26 @@
+{
+  "bpm": 165,
+  "notes": [
+    {"lyric": "Daisy",  "pitch": "D4",  "length": 3},
+    {"lyric": "+",      "pitch": "B3",  "length": 3},
+    {"lyric": "Daisy",  "pitch": "G3",  "length": 3},
+    {"lyric": "+",      "pitch": "D3",  "length": 3},
+    {"lyric": "give",   "pitch": "E3",  "length": 1},
+    {"lyric": "me",     "pitch": "F#3", "length": 1},
+    {"lyric": "your",   "pitch": "G3",  "length": 1},
+    {"lyric": "answer", "pitch": "E3",  "length": 2},
+    {"lyric": "+",      "pitch": "G3",  "length": 1},
+    {"lyric": "do",     "pitch": "D3",  "length": 5},
+    {"lyric": "",       "pitch": "D3",  "length": 1},
+    {"lyric": "I'm",    "pitch": "A3",  "length": 3},
+    {"lyric": "half",   "pitch": "D4",  "length": 3},
+    {"lyric": "crazy",  "pitch": "B3",  "length": 3},
+    {"lyric": "+",      "pitch": "G3",  "length": 3},
+    {"lyric": "all",    "pitch": "E3",  "length": 1},
+    {"lyric": "for",    "pitch": "F#3", "length": 1},
+    {"lyric": "the",    "pitch": "G3",  "length": 1},
+    {"lyric": "love",   "pitch": "A3",  "length": 2},
+    {"lyric": "of",     "pitch": "B3",  "length": 1},
+    {"lyric": "you",    "pitch": "A3",  "length": 5}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "bpm": 100,
+  "notes": [
+    {"lyric": "hello", "pitch": "C3", "length": 1},
+    {"lyric": "+",     "pitch": "E3", "length": 1},
+    {"lyric": "world", "pitch": "G3", "length": 1},
+    {"lyric": "-",     "pitch": "E3", "length": 1},
+    {"lyric": "-",     "pitch": "C3", "length": 2}
+  ]
+}

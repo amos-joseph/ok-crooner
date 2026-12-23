@@ -1,0 +1,10 @@
+build/
+build-*/
+out/
+# Reference recordings: comparison only, never published
+fred-samples/
+reference/
+*.aiff
+.vs/
+.vscode/
+CMakeUserPresets.json

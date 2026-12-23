@@ -1,0 +1,9 @@
+{
+  "bpm": 120,
+  "notes": [
+    {"lyric": "star", "pitch": "A2", "length": 7},
+    {"lyric": "star", "pitch": "A2", "length": 0.28, "start": 8},
+    {"lyric": "star", "pitch": "E3", "length": 0.28, "start": 9},
+    {"lyric": "strengths", "pitch": "A2", "length": 0.28, "start": 10}
+  ]
+}
