@@ -26,8 +26,10 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
         m.setLookAndFeel(&theme);
         int id = 0;
         for (auto* name : kExampleNames) m.addItem(++id, name);
+        // Made outside the capture list: there, MSVC takes `this` to be the enclosing lambda.
+        juce::Component::SafePointer<RetroVoxEditor> safe(this);
         m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(examples),
-                        [safe = juce::Component::SafePointer<RetroVoxEditor>(this)](int chosen) {
+                        [safe](int chosen) {
                             if (safe && chosen > 0) { safe->proc.loadExample(chosen - 1); safe->timerCallback(); }
                         });
     };
