@@ -12,7 +12,7 @@ Written 2026-12-23. Read this first. `HANDOFF.md` is the original plan: its data
   - Keyboard focus is settled: in Live, the plugin receives every key we need, both in a text box and in the note area (user's key test of 0.2.0). Whether Live also starts on Space when the plugin declines the key is not yet known.
   - The user has not said whether an old (milestone 2) set opened correctly in Live; only automated tests cover it.
 
-Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
+Public repo: https://github.com/amos-joseph/ok-crooner, branch `main`.
 
 ## Decisions from the user
 
@@ -46,7 +46,7 @@ Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 
 Open:
 
-- **Name.** The user chose **OK Crooner** on 2026-12-24. Only visible names changed. The code, build targets, saved-state tag, plugin codes and repo still say RetroVox; the state tag and codes must never change. A web search found no clash except a free plugin called "SK-crooner"; a trademark check is still needed before release.
+- **Name.** The user chose **OK Crooner** on 2026-12-24. Only visible names changed. The code, build targets, saved-state tag and plugin codes still say RetroVox; the state tag and codes must never change. A web search found no clash except a free plugin called "SK-crooner"; a trademark check is still needed before release.
 - **Pushing.** Always ask before each push. They need a push to get new builds.
 
 ## Code map
