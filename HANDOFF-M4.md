@@ -46,13 +46,13 @@ Added after 1.0.0 at the user's request; not released yet. Tested automatically 
 
 Decisions from the user:
 
-- It works in Preview and while the host plays. Only the section is heard while it is on. (The first version played the song up to the loop first. The user tried it and called that a bug.) With the host, the section repeats wherever the host is, lined up so that the host's own position inside the loop is heard as written. A place in the host always sounds the same, so exports include the repeats.
+- It works in Preview and while the host plays. Only the section is heard while it is on. (The first version played the song up to the loop first. The user tried it and called that a bug.) When the host starts or jumps, the section begins at its start, or at the host's position if that is inside it, just as Preview does from the marker. (Lining the repeats up with the host's bars made bars 2-6 begin at bar 6 with the host at bar 1. The user called that a bug.) Exports include the repeats, and match playback started from the same place.
 - Set it in the strip above the ruler, with the Loop button, L, Ctrl+L or "Loop selection". It snaps to the grid.
 - It is saved with the project, but is not in undo, not automatable, and not moved by inserting or deleting bars.
 - The first word keeps its opening consonants on every repeat. Notes across the loop's ends are cut there, and picked up part of the way through.
 - Changes are heard at once, or when the mouse is released. The playhead shows the place being sung.
 
-How it works: `withLoop` in `engine/score.cpp` writes only the section into the compiled score, three times. `evalFrame` maps every position onto the second pass, which has a pass on either side of it. So the position given to `Player` never jumps, and the voice runs on through the join. `Event::headCut` and `tailCut` hold what the loop cuts off a note, so the rest is laid out as in the whole note. Without a loop, the output is identical to 1.0.0; keep it so. State version is still 2: `loop`, `loopStart` and `loopEnd` are absent in older projects, which means no loop.
+How it works: `withLoop` in `engine/score.cpp` writes only the section into the compiled score, three times. `evalFrame` maps every position onto the second pass, which has a pass on either side of it. `processBlock` keeps `hostShift`, the distance between the host and the place being played, until the host stops or jumps. So the position given to `Player` never jumps at the join, and the voice runs on through the join. `Event::headCut` and `tailCut` hold what the loop cuts off a note, so the rest is laid out as in the whole note. Without a loop, the output is identical to 1.0.0; keep it so. State version is still 2: `loop`, `loopStart` and `loopEnd` are absent in older projects, which means no loop.
 
 ## How presets work
 

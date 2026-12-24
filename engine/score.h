@@ -61,8 +61,8 @@ struct Event {                  // one syllable (or held vowel, or whole word) o
     bool phraseLast = false, question = false;
 };
 
-// A section that repeats. While it is on, nothing else is heard, wherever the transport is. Positions inside it are
-// heard as written, and it repeats in both directions from there.
+// A section that repeats. While it is on, nothing else is heard. Positions inside it are heard as written, and it
+// repeats in both directions from there.
 struct Loop {
     double start = 0, end = 0; // quarter notes
     bool on = false;
@@ -70,6 +70,7 @@ struct Loop {
     bool valid() const { return start >= 0 && end - start >= kMinLength - 1e-9 && end < 1e9; } // false for NaN
     bool active() const { return on && valid(); }
     double position(double ppq) const;  // the place in the song that is heard at a position of the transport
+    double enter(double ppq) const { return active() && !(ppq >= start && ppq < end) ? start : ppq; } // where to begin playing
     bool operator==(const Loop& o) const { const std::equal_to<double> eq; return eq(start, o.start) && eq(end, o.end) && on == o.on; }
     bool operator!=(const Loop& o) const { return !(*this == o); }
 };

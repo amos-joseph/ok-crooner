@@ -59,10 +59,10 @@ A note you move or add stays whole, and shortens or replaces whatever it lands o
 Drag in the strip above the ruler to mark a section. Drag its ends to adjust it, or its middle to move it. It keeps to the grid unless you hold Alt. The **Loop** button and L turn it on and off. If nothing is marked yet, they loop the selected notes, or four bars from the start marker.
 
 - While Loop is on, only the marked section is heard. Everything before and after it is left out.
-- With Live, the section repeats for as long as Live plays, wherever Live is in the song. It stays lined up with the bars it was written in: with bars 3-4 looped, Live's bars 1-2, 3-4 and 5-6 all sing bars 3-4.
+- When you press play in Live, the section starts from its beginning, or from Live's position if that is inside the loop. It then repeats for as long as Live plays. If Live jumps to another place, the same happens again.
 - Use whole bars to stay in time with the rest of the song. Any other length shifts against it on each pass.
 - **Preview** repeats the section until you stop it. It starts at the start of the loop, or at the start marker if that is inside the loop.
-- **An export from Live includes the repeats.** Check that Loop is off if you don't want them.
+- **An export from Live includes the repeats**, starting from the first bar you export. Check that Loop is off if you don't want them.
 - The loop is saved with the project. Undo does not affect it, and inserting or deleting bars does not move it.
 
 ## Words

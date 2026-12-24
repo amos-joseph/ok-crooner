@@ -66,8 +66,15 @@ int main() {
         head.ppq = 0; check(play(0.4) > 0.1f, "and is heard at once");
         head.ppq = 4.5; play(0.02); check(std::abs(r.shownPpq - 4.52) < 0.01, "inside the loop, the host's bars are heard as written");
         head.ppq = 8; check(play(0.4) > 0.1f && r.shownPpq > 4 && r.shownPpq < 5, "then the loop repeats while the host plays on");
-        head.ppq = 12.6; play(0.02); check(std::abs(r.shownPpq - 4.62) < 0.01, "a place in the host always sounds the same");
-        head.ppq = 13.5; play(0.05); check(play(0.9) < 0.01f, "notes after the loop are not heard");
+        head.ppq = 12.6; play(0.02); check(std::abs(r.shownPpq - 4.02) < 0.01, "a jump of the host outside the loop begins the loop again");
+        play(6); check(std::abs(r.shownPpq - 4.02) < 0.05, "three passes later it is still in time");
+        head.playing = false; play(0.05); r.setLoop({4, 24, true}); sync();
+        head.ppq = 0; play(0.02); check(std::abs(r.shownPpq - 4) < 1e-9, "stopped, the playhead shows where it will begin");
+        head.playing = true; play(0.02); check(std::abs(r.shownPpq - 4.02) < 0.01, "bars 2 to 6 begin at bar 2 when the host is at bar 1");
+        r.setLoop({4, 12, true}); sync(); play(0.02); check(std::abs(r.shownPpq - 4.06) < 0.01, "moving the loop's end does not disturb playback inside it");
+        r.setLoop({8, 12, true}); sync(); play(0.02); check(std::abs(r.shownPpq - 8.02) < 0.01, "a loop moved away from it is begun");
+        r.setLoop({4, 8, true}); sync();
+        head.ppq = 5.5; play(0.05); check(play(0.9) < 0.01f, "a rest in the loop is silent");
         r.setLoop({4, 8, false}); sync(); head.ppq = 12; check(play(0.4) > 0.1f && r.shownPpq > 12, "turning it off returns to the host's position");
         head.playing = false; play(0.5);
 

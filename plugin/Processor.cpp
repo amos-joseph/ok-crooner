@@ -150,13 +150,24 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     bpmNow = t.bpm;
     const rv::CompiledScore* score = scores.acquire();
     const rv::Loop loop = score ? score->loop : rv::Loop{};
-    if (t.playing) preview = previewing = false; // the host takes over
+    const bool hostPlays = t.playing;
+    if (hostPlays) {
+        preview = previewing = false; // the host takes over
+        // Begin at the start of the loop unless the host is inside it, then run on beside the host. A jump begins again.
+        const double host = t.ppq;
+        const bool begin = !hostPlaying || std::abs(host - hostNext) * 60 / t.bpm > 0.1; // more than tempo changes can cause
+        if (!loop.active()) hostShift = 0;
+        else if (begin || loop != hostLoop) hostShift = loop.enter(begin ? host : hostLoop.position(host + hostShift)) - host;
+        hostLoop = loop;
+        hostNext = host + buffer.getNumSamples() * ppqPerSample;
+        t.ppq += hostShift;
+    }
     else if (preview.load()) {
         const double from = marker.load();
         const bool begin = !previewing || std::abs(from - previewFrom) > 1e-9; // or the marker moved
         if (begin) previewPpq = previewFrom = from;
         else if (loop != previewLoop) previewPpq = previewLoop.position(previewPpq); // carry on from the place being sung
-        if ((begin || loop != previewLoop) && loop.active() && (previewPpq < loop.start || previewPpq >= loop.end)) previewPpq = loop.start;
+        if (begin || loop != previewLoop) previewPpq = loop.enter(previewPpq);
         previewLoop = loop;
         previewing = true;
         t.ppq = previewPpq;
@@ -183,7 +194,8 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         mix(at, n, from, to);
     }
     gain = target;
-    shownPpq = loop.position(t.ppq);
+    hostPlaying = hostPlays;
+    shownPpq = t.playing ? loop.position(t.ppq) : loop.enter(t.ppq);
     shownPlaying = t.playing;
 }
 

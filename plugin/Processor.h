@@ -78,7 +78,9 @@ private:
     bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
     bool edited = false, adopting = false;  // message thread
     double previewPpq = 0, previewFrom = 0; // audio thread; runs on past the end of the loop, as a host does
-    rv::Loop previewLoop;                   // audio thread
+    rv::Loop previewLoop, hostLoop;         // audio thread
+    double hostNext = 0, hostShift = 0;     // audio thread; where the host should be next, and how far from it we play
+    bool hostPlaying = false;               // audio thread
     bool previewing = false;                // audio thread
     float gain = 1;
 };
