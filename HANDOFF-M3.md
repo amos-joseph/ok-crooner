@@ -8,7 +8,7 @@ Written 2026-12-23. Read this first. `HANDOFF.md` is the original plan: its data
 - **M2 (minimal plugin): built and working in the user's Ableton.** It plays three fixed test tunes.
   - Confirmed by the user in Live: timing against the metronome.
   - Confirmed only by automated tests on Linux: seek, loop, tempo changes, two instances, saved state, offline bounce, 44.1/48/96 kHz, buffers of 32 to 2048. pluginval passes at strictness 10. The user has not reported on these in Live.
-- **M3 (piano roll): built, version 0.4.0. The user has not yet tried the last part in Live** (lyrics, sounds, note settings, MIDI import). They reported 0.3.0 (drawing and editing) as "working as expected".
+- **M3 (piano roll): done.** The user built 0.4.0 on Windows, tried it in Live and reported "everything is working as expected". 0.4.1 only renames the plugin to OK Crooner. Milestone 4 is next.
   - Keyboard focus is settled: in Live, the plugin receives every key we need, both in a text box and in the note area (user's key test of 0.2.0). Whether Live also starts on Space when the plugin declines the key is not yet known.
   - The user has not said whether an old (milestone 2) set opened correctly in Live; only automated tests cover it.
 
@@ -46,7 +46,7 @@ Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 
 Open:
 
-- **Name.** The user said RetroVox is fine, before learning that Nomad Factory sells a vocal effect called "E RetroVox". They have not answered since. Ask before any release.
+- **Name.** The user chose **OK Crooner** on 2026-12-24. Only visible names changed. The code, build targets, saved-state tag, plugin codes and repo still say RetroVox; the state tag and codes must never change. A web search found no clash except a free plugin called "SK-crooner"; a trademark check is still needed before release.
 - **Pushing.** Always ask before each push. They need a push to get new builds.
 
 ## Code map

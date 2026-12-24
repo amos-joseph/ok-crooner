@@ -18,7 +18,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeParams() {
 
 RetroVoxProcessor::RetroVoxProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      params(*this, nullptr, "RetroVox", makeParams()),
+      params(*this, nullptr, "RetroVox", makeParams()), // names the saved state: never change it
       voiceParam(params.getRawParameterValue("voice")),
       gainParam(params.getRawParameterValue("gain")) {
     notes.onChange = [this] { if (!adopting) edited = true; };

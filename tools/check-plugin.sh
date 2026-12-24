@@ -3,7 +3,7 @@
 #   tools/check-plugin.sh <build dir configured with -DRETROVOX_PLUGIN=ON> [path to pluginval]
 set -uo pipefail
 build="${1:?build directory}"; pv="${2:-}"
-vst="$build/plugin/RetroVox_artefacts/Release/VST3/RetroVox.vst3"
+vst="$build/plugin/RetroVox_artefacts/Release/VST3/OK Crooner.vst3"
 log="$(mktemp -d)"; export DISPLAY=:97
 Xvfb :97 -screen 0 1280x800x24 >/dev/null 2>&1 & x=$!
 trap 'kill $x 2>/dev/null' EXIT

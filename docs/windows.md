@@ -9,14 +9,14 @@ You need Visual Studio with the "Desktop development with C++" workload, and Git
 
        powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 
-The first run downloads JUCE and compiles all of it. Later runs only rebuild what changed. The script tests the engine, then copies `RetroVox.vst3` to `Documents\VST3`. Close Live before running it again, because Live keeps the plugin file open.
+The first run downloads JUCE and compiles all of it. Later runs only rebuild what changed. The script tests the engine, then copies `OK Crooner.vst3` to `Documents\VST3`. Close Live before running it again, because Live keeps the plugin file open.
 
 ## Load it in Ableton Live
 
 1. Open Settings > Plug-Ins.
 2. Turn on the VST3 custom folder and choose the `VST3` folder that the script printed.
 3. Click Rescan.
-4. In the browser, find RetroVox under Plug-Ins and drag it to a MIDI track.
+4. In the browser, find OK Crooner under Plug-Ins and drag it to a MIDI track.
 5. Open the plugin window, click Examples and choose a song. In Arrangement View, go to bar 1 and press play. No MIDI notes are needed.
 
 ## Using the piano roll
@@ -58,7 +58,7 @@ Click **Import MIDI**, or drag a file onto the window. The melody goes in at the
 
 ## What to check (milestone 3, final build)
 
-The bottom right corner of the plugin window should say "version 0.4.0".
+The bottom right corner of the plugin window should say "version 0.4.1".
 
 1. Draw a few notes and type a line of words with Space between them. Does each word land on its note?
 2. Paste a line of lyrics onto selected notes, and paste a sentence with nothing selected.

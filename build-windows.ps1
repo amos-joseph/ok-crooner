@@ -1,8 +1,8 @@
-# Builds the RetroVox VST3 on Windows and copies it to a folder that Ableton Live can scan.
+# Builds the OK Crooner VST3 on Windows and copies it to a folder that Ableton Live can scan.
 #
 #   powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 #
-# Options: -InstallDir <folder>   where to put RetroVox.vst3 (default: Documents\VST3)
+# Options: -InstallDir <folder>   where to put OK Crooner.vst3 (default: Documents\VST3)
 #          -SkipTests             do not run the engine tests
 param(
     [string]$InstallDir = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'VST3'),
@@ -37,14 +37,21 @@ Run 'Build' $cmake @('--build', $build, '--config', 'Release', '--parallel')
 if (-not $SkipTests) { Run 'Test' $ctest @('--test-dir', $build, '-C', 'Release', '--output-on-failure', '--parallel', '4') }
 
 $artefacts = Join-Path $build 'plugin\RetroVox_artefacts\Release'
-$plugin = Join-Path $artefacts 'VST3\RetroVox.vst3'
-$target = Join-Path $InstallDir 'RetroVox.vst3'
+$plugin = Join-Path $artefacts 'VST3\OK Crooner.vst3'
+$target = Join-Path $InstallDir 'OK Crooner.vst3'
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 try { Copy-Item $plugin $InstallDir -Recurse -Force }
 catch { throw "Could not copy the plugin to $target. Close Ableton Live and run this again. ($_)" }
 
+# The plugin used to be called RetroVox. Both have the same plugin ID, so Live must not see the old copy too.
+$old = Join-Path $InstallDir 'RetroVox.vst3'
+if (Test-Path $old) {
+    try { Remove-Item $old -Recurse -Force; Write-Host "Removed the old copy: $old" }
+    catch { throw "Could not remove the old copy at $old. Close Ableton Live and run this again. ($_)" }
+}
+
 Write-Host "`nDone." -ForegroundColor Green
 Write-Host "Plugin:     $target"
-Write-Host "Standalone: $(Join-Path $artefacts 'Standalone\RetroVox.exe')"
+Write-Host "Standalone: $(Join-Path $artefacts 'Standalone\OK Crooner.exe')"
 Write-Host "`nIn Live: Settings > Plug-Ins, turn on the VST3 custom folder and set it to:"
 Write-Host "  $InstallDir"

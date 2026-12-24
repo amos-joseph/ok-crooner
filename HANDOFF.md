@@ -33,7 +33,7 @@ None of these block milestone 1.
 | Which DAW do they use? | Test in the JUCE AudioPluginHost, then REAPER | M2 |
 | Will it be sold or closed-source? | Keep all dependencies compatible with closed-source | M2 |
 | Can they supply recordings of Fred to compare against? | Tune by ear from public descriptions and demos | M1 tuning |
-| Product name? | Working name `RetroVox`; do not use "Fred", "MacinTalk" or "Apple" in the name | Release |
+| Product name? | **OK Crooner** (chosen 2026-12-24; `RetroVox` was the working name); do not use "Fred", "MacinTalk" or "Apple" in the name | Release |
 
 ### Decisions made with the user, 2026-12-23
 

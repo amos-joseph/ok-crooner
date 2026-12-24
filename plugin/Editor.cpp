@@ -130,7 +130,7 @@ void RetroVoxEditor::paint(juce::Graphics& g) {
     g.fillAll(look::back);
     g.setColour(look::text);
     g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
-    g.drawText("RetroVox", 12, 8, 90, 26, juce::Justification::left);
+    g.drawText("OK Crooner", 12, 8, 106, 26, juce::Justification::left);
     g.setColour(look::dim);
     g.setFont(juce::FontOptions(12.0f));
     g.drawText("version " JucePlugin_VersionString, getLocalBounds().removeFromBottom(24).withTrimmedRight(24), juce::Justification::centredRight);
@@ -141,7 +141,7 @@ void RetroVoxEditor::resized() {
     proc.editorHeight = getHeight();
     auto r = getLocalBounds();
     auto bar = r.removeFromTop(42).reduced(12, 8);
-    bar.removeFromLeft(94);
+    bar.removeFromLeft(110);
     auto left = [&](juce::Component& c, int w, int gap = 5) { c.setBounds(bar.removeFromLeft(w)); bar.removeFromLeft(gap); };
     left(preview, 68, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(examples, 72); left(import, 88);
     // What is left goes to the voice and output controls, on the bottom row if there is no room here.

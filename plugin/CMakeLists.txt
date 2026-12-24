@@ -14,14 +14,14 @@ juce_add_binary_data(RetroVoxData NAMESPACE RetroVoxData HEADER_NAME RetroVoxDat
   SOURCES "${CMAKE_SOURCE_DIR}/data/cmudict.dict")
 
 # Hosts identify the plugin by these two codes. Never change them, even if the product name changes:
-# saved projects would no longer find the plugin.
+# saved projects would no longer find the plugin. RetroVox was the working name and is still used inside the code.
 juce_add_plugin(RetroVox
-  COMPANY_NAME "RetroVox"
+  COMPANY_NAME "OK Crooner"
   PLUGIN_MANUFACTURER_CODE Rvox
   PLUGIN_CODE Rvs1
   BUNDLE_ID org.retrovox.singer
   FORMATS VST3 Standalone
-  PRODUCT_NAME "RetroVox"
+  PRODUCT_NAME "OK Crooner"
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
   NEEDS_MIDI_OUTPUT FALSE

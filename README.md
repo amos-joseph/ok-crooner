@@ -1,4 +1,4 @@
-# RetroVox (working name)
+# OK Crooner
 
 An open-source singing and speaking synthesizer with a vintage robot voice. Type words, place them on notes, and it sings or speaks them.
 
