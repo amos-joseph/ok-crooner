@@ -4,8 +4,8 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 
 ## Where things stand
 
-- **0.5.0, voice controls: built. The user has not yet built it on Windows or heard it.** The sound of Gender, Whisper and the ends of the ranges needs their approval before presets are made.
-- 0.6.0, presets: not started.
+- **0.5.0, voice controls: builds on the user's Windows machine.** They then asked for the presets, but have not said what they think of the sound of Gender, Whisper and the ends of the ranges. Ask again.
+- **0.6.0, presets: built. The user has not yet tried it.**
 - 1.0.0, guide, notices and download: not started.
 
 ## Decisions from the user, 2026-12-24
@@ -31,5 +31,12 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 - Formants pushed near the top of the range are widened. Without this they pile up and whistle.
 - An older project lacks the new settings, so `setStateInformation` fills in neutral values. State version is still 2.
 - `retrovox-cli` takes `--size`, `--gender`, `--brightness`, `--breath`, `--consonants`, `--intonation`, `--vibrato` and `--glide`.
+
+## How presets work
+
+- `plugin/Presets.*`: `PresetBank` holds the built-in list and reads the user's folder. Message thread only. The file name is the preset's name. Anything missing from a file is neutral.
+- The project saves only the preset's name; the knobs are saved as parameters. `*` is worked out by comparing the two.
+- A project from before presets has no name, so `guess` picks the built-in preset that matches its knobs, or Default.
+- The name is typed in a box inside the plugin window, not a separate dialog, because hosts handle those badly.
 
 Speech recognition (two sentences, 17 words) got every word at neutral. The worst single settings were Size at its largest, with 4 words wrong, and Consonants at its longest, with 3 wrong. This is a rough check, not a judgement of the sound.

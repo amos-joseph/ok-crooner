@@ -2,7 +2,7 @@
 
 An open-source singing and speaking synthesizer with a vintage robot voice. Type words, place them on notes, and it sings or speaks them.
 
-**Status:** milestone 4 in progress. The plugin has a piano roll for writing notes and lyrics, sung or spoken, with pronunciation editing and MIDI import. Knobs shape the whole voice and can be automated. Next come presets. See [HANDOFF-M4.md](HANDOFF-M4.md) for the current state and [HANDOFF.md](HANDOFF.md) for the full plan.
+**Status:** milestone 4 in progress. The plugin has a piano roll for writing notes and lyrics, sung or spoken, with pronunciation editing and MIDI import. Knobs shape the whole voice and can be automated. Voices can be saved as presets. Next comes the first release. See [HANDOFF-M4.md](HANDOFF-M4.md) for the current state and [HANDOFF.md](HANDOFF.md) for the full plan.
 
 ## Build
 

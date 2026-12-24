@@ -29,7 +29,7 @@ juce_add_plugin(RetroVox
   NEEDS_WEB_BROWSER FALSE
   NEEDS_CURL FALSE)
 
-target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp VoiceRow.cpp NoteModel.cpp Examples.cpp PianoRoll.cpp Lyrics.cpp NoteStrip.cpp MidiImport.cpp)
+target_sources(RetroVox PRIVATE Processor.cpp Editor.cpp VoiceRow.cpp Presets.cpp NoteModel.cpp Examples.cpp PianoRoll.cpp Lyrics.cpp NoteStrip.cpp MidiImport.cpp)
 target_compile_definitions(RetroVox PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(RetroVox

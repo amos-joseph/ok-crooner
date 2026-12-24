@@ -1,6 +1,7 @@
 #pragma once
 #include "NoteModel.h"
 #include "PianoRoll.h"
+#include "Presets.h"
 #include "audition.h"
 #include "voice.h"
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -34,6 +35,9 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState params;
+    PresetBank presets{params};             // message thread
+    juce::String presetName() const { const juce::ScopedLock sl(stateLock); return preset; } // saved with the project
+    void setPresetName(const juce::String& s) { const juce::ScopedLock sl(stateLock); preset = s; }
     void audition(const rv::Note&);         // message thread; plays one note if the song is stopped
     std::atomic<bool> preview{false};       // plays without the host transport, from `marker`; ends itself
     std::atomic<double> marker{0};
@@ -67,6 +71,7 @@ private:
     // Hosts may save and load on any thread, but the note model belongs to the message thread.
     // They meet here: `saved` always holds what a save should contain.
     juce::CriticalSection stateLock;        // never taken by the audio thread
+    juce::String preset{"Default"};         // empty if the project did not say
     juce::ValueTree saved{NoteModel::kNotes};
     bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
     bool edited = false, adopting = false;  // message thread

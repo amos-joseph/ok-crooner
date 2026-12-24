@@ -6,7 +6,7 @@ static const std::pair<const char*, double> kGrids[] = {{"1/4", 1.0}, {"1/8", 0.
     {"1/4 triplet", 2.0 / 3}, {"1/8 triplet", 1.0 / 3}, {"1/16 triplet", 1.0 / 6}, {"1/32 triplet", 1.0 / 12}, {"Snap off", 0.0}};
 
 RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
-    : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()), voice(p.params) {
+    : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()), voice(p.params, p.presets) {
     setLookAndFeel(&theme);
     for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &examples, &import, &draw, &follow, &sound, &knobs, &grid}) {
         addAndMakeVisible(c);
@@ -29,6 +29,17 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     sound.onClick = [this] { proc.view.sound = !proc.view.sound; timerCallback(); };
     knobs.setTooltip("Show or hide the voice knobs");
     knobs.onClick = [this] { proc.showKnobs = !proc.showKnobs; resized(); timerCallback(); };
+    voice.presetName = [this] {
+        auto name = proc.presetName();
+        if (name.isEmpty()) proc.setPresetName(name = proc.presets.guess()); // a project from before presets
+        return name;
+    };
+    voice.setPresetName = [this](const juce::String& s) {
+        proc.setPresetName(s);
+        proc.updateHostDisplay(juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+    };
+    voice.onMessage = [this](const juce::String& s) { say(s); };
+    voice.onDone = [this] { roll.grabKeyboardFocus(); };
     // Let a stopped song be heard with the new setting.
     voice.onChanged = [this] { if (auto& s = roll.selection(); !s.empty()) roll.hear(*s.begin()); };
     int id = 0;
@@ -71,6 +82,7 @@ void RetroVoxEditor::timerCallback() {
     roll.bpm = proc.bpmNow;
     roll.refresh();
     strip.refresh();
+    voice.refresh();
     roll.setTransport(proc.shownPpq, proc.shownPlaying, proc.beatsPerBar, proc.beatUnit);
     undo.setEnabled(proc.notes.undo.canUndo());
     redo.setEnabled(proc.notes.undo.canRedo());

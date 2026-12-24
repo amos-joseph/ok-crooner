@@ -187,6 +187,7 @@ void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
     {
         const juce::ScopedLock sl(stateLock);
         state.appendChild(saved.createCopy(), nullptr);
+        state.setProperty("preset", preset, nullptr);
     }
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, out);
 }
@@ -216,6 +217,7 @@ void RetroVoxProcessor::setStateInformation(const void* data, int size) {
     {
         const juce::ScopedLock sl(stateLock);
         saved = tree;
+        preset = state.getProperty("preset", "").toString();
         loaded = true;
         publish(ns); // at once, in case the host bounces before the message thread gets a turn
     }

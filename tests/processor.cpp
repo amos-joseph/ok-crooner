@@ -80,6 +80,52 @@ int main() {
         auto* a = p.params.getParameter(id);
         check(std::abs(a->getValueForText(a->getText(0.75f, 0)) - 0.75f) < 0.01f, juce::String(id) + " accepts typed values as shown");
     }
+
+    // Presets.
+    const auto dir = juce::File::createTempFile("presets");
+    {
+        RetroVoxProcessor r;
+        PresetBank bank(r.params, dir);
+        juce::StringArray names; for (auto& x : bank.all()) names.add(x.name);
+        check(names.joinIntoString(",") == "Default,Clean,Giant,Tiny,Whisper,Monotone,Old Radio,Overexcited,Feminine,Androgynous", "ten built-in presets");
+        r.setStateInformation(state.getData(), int(state.getSize()));
+        turn(r, "gain", -6);
+        std::vector<std::vector<float>> heard;
+        for (auto& x : bank.all()) {
+            bank.apply(x);
+            int same = 0; for (auto& y : bank.all()) same += bank.matches(y);
+            check(same == 1 && bank.matches(x) && bank.guess() == x.name, x.name + " sets the knobs, and is like no other");
+            for (auto& [id, v] : x.values) {
+                auto* a = r.params.getParameter(id);
+                check(a != nullptr && std::abs(a->convertFrom0to1(a->getValue()) - v) < 0.51f, "  " + id + " is in range");
+            }
+            heard.push_back(sing(r));
+        }
+        check(std::abs(r.params.getRawParameterValue("gain")->load() + 6) < 0.05f && r.notes.count() == 1, "presets leave Output and the notes alone");
+        bank.apply(*bank.find("default")); check(sing(r) == heard[0], "Default undoes the others");
+
+        turn(r, "size", 33); check(!bank.matches(*bank.find("Default")), "a moved knob is noticed");
+        check(bank.save("Giant").isNotEmpty() && bank.save(" .. ").isNotEmpty() && !dir.exists(), "refuses built-in and empty names");
+        check(bank.save(" My: voice?. ").isEmpty() && bank.find("My voice") != nullptr, "saves under a name that Windows allows");
+        bank.apply(*bank.find("Tiny")); bank.apply(*bank.find("My voice"));
+        check(std::abs(r.params.getRawParameterValue("size")->load() - 33) < 0.01f && bank.matches(*bank.find("My voice")), "and loads it");
+        turn(r, "size", -10); check(bank.save("My voice").isEmpty() && bank.matches(*bank.find("My voice")), "and replaces it");
+        dir.getChildFile("broken.okcrooner").replaceWithText("<OKCROONER_PRE");
+        dir.getChildFile("other.okcrooner").replaceWithText("<SOMETHING/>");
+        dir.getChildFile("Tiny.okcrooner").replaceWithText("<OKCROONER_PRESET/>");
+        dir.getChildFile("wild.okcrooner").replaceWithText("<OKCROONER_PRESET><PARAM id=\"size\" value=\"9e9\"/><PARAM id=\"gain\" value=\"6\"/><PARAM id=\"breath\" value=\"nan\"/></OKCROONER_PRESET>");
+        bank.rescan();
+        check(bank.all().size() == 12 && bank.find("wild"), "ignores files that are not presets");
+        bank.apply(*bank.find("wild"));
+        check(std::abs(r.params.getRawParameterValue("size")->load() - 100) < 0.01f && r.params.getRawParameterValue("gain")->load() < 0 && bank.matches(*bank.find("wild")), "keeps strange values in range");
+        r.setPresetName("My voice");
+        juce::MemoryBlock kept; r.getStateInformation(kept);
+        RetroVoxProcessor s; s.setStateInformation(kept.getData(), int(kept.getSize()));
+        check(s.presetName() == "My voice", "the preset's name is saved with the project");
+        s.setStateInformation(oldState.getData(), int(oldState.getSize()));
+        check(PresetBank(s.params, dir).guess() == "Default", "a project from before presets shows Default");
+    }
+    dir.deleteRecursively();
     std::cout << (fails ? "FAILED" : "all passed") << std::endl;
     return fails ? 1 : 0;
 }
