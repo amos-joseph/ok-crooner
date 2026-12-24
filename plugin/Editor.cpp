@@ -7,7 +7,7 @@ static const std::pair<const char*, double> kGrids[] = {{"1/4", 1.0}, {"1/8", 0.
 RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()), voice(p.params, p.presets) {
     setLookAndFeel(&theme);
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &import, &draw, &follow, &sound, &knobs, &grid}) {
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &loop, &undo, &redo, &import, &draw, &follow, &sound, &knobs, &grid}) {
         addAndMakeVisible(c);
         c->setWantsKeyboardFocus(false); // keys stay with the piano roll after a click up here
         c->setMouseClickGrabsKeyboardFocus(false);
@@ -21,6 +21,8 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
 
     preview.setTooltip("Play from the start marker without Live");
     preview.onClick = [this] { proc.preview = !proc.preview; };
+    loop.setTooltip("Repeat the section marked above the ruler, in Preview and in Live (L)");
+    loop.onClick = [this] { roll.toggleLoop(); };
     undo.onClick = [this] { proc.notes.undo.undo(); timerCallback(); };
     redo.onClick = [this] { proc.notes.undo.redo(); timerCallback(); };
     draw.onClick = [this] { roll.setDraw(!proc.view.draw); };
@@ -57,6 +59,7 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     };
     roll.onMessage = [this](const juce::String& s) { say(s); };
     roll.onAudition = [this](const rv::Note& n) { proc.audition(n); };
+    roll.onLoopChange = [this](const rv::Loop& l) { proc.setLoop(l); timerCallback(); };
     roll.onViewChange = [this] { proc.marker = proc.view.marker; timerCallback(); };
 
     const int w = proc.editorWidth, h = proc.editorHeight; // read before setResizable, which may call resized()
@@ -73,6 +76,8 @@ void RetroVoxEditor::timerCallback() {
     strip.refresh();
     voice.refresh();
     roll.setTransport(proc.shownPpq, proc.shownPlaying, proc.beatsPerBar, proc.beatUnit);
+    roll.setLoop(proc.loop());
+    loop.setToggleState(roll.loop().on, juce::dontSendNotification);
     undo.setEnabled(proc.notes.undo.canUndo());
     redo.setEnabled(proc.notes.undo.canRedo());
     preview.setToggleState(proc.preview, juce::dontSendNotification);
@@ -141,7 +146,7 @@ void RetroVoxEditor::resized() {
     auto bar = r.removeFromTop(42).reduced(12, 8);
     bar.removeFromLeft(110);
     auto left = [&](juce::Component& c, int w, int gap = 5) { c.setBounds(bar.removeFromLeft(w)); bar.removeFromLeft(gap); };
-    left(preview, 68, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(import, 88);
+    left(preview, 68); left(loop, 48, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(import, 88);
     knobs.setBounds(bar.removeFromRight(56));
     status.setBounds(r.removeFromBottom(24).reduced(8, 0).withTrimmedRight(120));
     voice.setVisible(proc.showKnobs);

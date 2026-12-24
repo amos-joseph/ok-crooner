@@ -98,6 +98,49 @@ void testRoll() {
     }
     {
         Fixture f;
+        int told = 0;
+        f.roll->onLoopChange = [&](const rv::Loop&) { ++told; };
+        auto mouse = [&](double b, int mods, bool dragged) { return f.event(b, 60, mods, 1, dragged, f.at).withNewPosition(juce::Point<float>(f.roll->xOf(b), 5)); };
+        auto pull = [&](double a, double b, int mods = 0, bool release = true) {
+            f.at = {f.roll->xOf(a), 5};
+            f.roll->mouseDown(mouse(a, mods, false)); f.roll->mouseDrag(mouse((a + b) / 2, mods, true)); f.roll->mouseDrag(mouse(b, mods, true));
+            if (release) f.roll->mouseUp(mouse(b, mods, true));
+        };
+        auto is = [&](double a, double b, bool on, const juce::String& what) {
+            const auto l = f.roll->loop();
+            const bool ok = std::abs(l.start - a) < 1e-3 && std::abs(l.end - b) < 1e-3 && l.on == on;
+            check(ok, what + (ok ? juce::String() : ": got " + juce::String(l.start) + " to " + juce::String(l.end) + (l.on ? " on" : " off")));
+        };
+        pull(4.05, 8.1); is(4, 8, true, "dragging in the strip draws a loop and turns it on");
+        check(told == 1, "it is reported once, on release");
+        pull(7.98, 6.1); is(4, 6, true, "dragging its end");
+        pull(4.02, 3.1); is(3, 6, true, "dragging its start");
+        pull(4.5, 6.6); is(5, 8, true, "dragging its middle moves it");
+        pull(6, -9); is(0, 3, true, "it stops at the start of the song");
+        f.key('l'); is(0, 3, false, "L turns it off and keeps the points");
+        pull(2.98, 4.1); is(0, 4, false, "an adjusted loop stays off");
+        f.key('l'); is(0, 4, true, "L turns it on again");
+        pull(3.98, -2); is(0, 0.25, true, "a loop cannot be shorter than the grid");
+        pull(9, 6.3, alt); is(6.3, 9, true, "drawing backwards, and Alt bypasses snap");
+        told = 0; pull(6.32, 1, 0, false); is(6.3, 9, true, "nothing changes before the mouse is released");
+        f.key(K::escapeKey); f.roll->mouseUp(mouse(1, 0, true)); is(6.3, 9, true, "Escape cancels"); check(told == 0, "without a report");
+        f.at = {f.roll->xOf(1), 5}; f.roll->mouseDown(mouse(1, 0, false)); f.roll->mouseUp(mouse(1, 0, false)); is(6.3, 9, true, "a click alone does nothing");
+        check(f.view.marker == 0 && !f.model.undo.canUndo(), "the marker and undo are not involved");
+
+        auto n = [](double s, double l) { rv::Note x; x.startPpq = s; x.lengthPpq = l; x.midiPitch = 60; x.lyric = "a"; return x; };
+        f.model.place({n(1.1, 1), n(3, 0.6), n(6, 1)});
+        f.roll->refresh();
+        f.key('l', ctrl); is(6.3, 9, true, "Ctrl+L does nothing without a selection");
+        f.pull(0.5, 62, 3.2, 58); f.key('l', ctrl); is(1, 3.75, true, "Ctrl+L loops the selection, rounded outward to the grid");
+        f.view.marker = 0; f.roll->insertBars(1); is(1, 3.75, true, "inserting bars leaves the loop where it is");
+        f.roll->setLoop({}); f.key('l'); is(5, 7.75, true, "with no loop, L loops the selection");
+        f.roll->setTransport(0, false, 3, 4);
+        f.view.marker = 6; f.key(K::escapeKey); f.roll->setLoop({}); f.key('l'); is(6, 18, true, "or four bars from the marker");
+        juce::Image image(juce::Image::ARGB, 1000, 500, true); juce::Graphics g(image); f.roll->paint(g);
+        check(image.getPixelAt(int(f.roll->xOf(8)), 6) == look::sing, "the loop is drawn");
+    }
+    {
+        Fixture f;
         f.key('b'); check(f.view.draw, "B turns on draw mode");
         f.pull(2.1, 60, 3.4, 60); f.is("60@2+1.5*", "drawing");
         f.click(2.5, 60); f.is("", "clicking a note in draw mode deletes it");
@@ -106,7 +149,7 @@ void testRoll() {
         f.view.grid = 1.0 / 3; f.twice(5.4, 60);
         check(std::abs(f.model.notes().at(1).startPpq - 16.0 / 3) < 1e-9, "triplet grid");
         f.view.grid = 0.25;
-        auto ruler = [&](double b) { f.at = {f.roll->xOf(b), 5}; auto e = f.event(b, 60, 0, 1, false, f.at).withNewPosition(f.at); f.roll->mouseDown(e); f.roll->mouseUp(e); };
+        auto ruler = [&](double b) { f.at = {f.roll->xOf(b), PianoRoll::kLoop + 5}; auto e = f.event(b, 60, 0, 1, false, f.at).withNewPosition(f.at); f.roll->mouseDown(e); f.roll->mouseUp(e); };
         ruler(8.05); check(std::abs(f.view.marker - 8) < 1e-9, "clicking the ruler sets the marker");
         f.roll->setTransport(100, true, 3, 4); check(f.view.left > 90 && f.view.left < 100, "the view follows the playhead");
         f.view.follow = false; f.roll->setTransport(300, true, 3, 4); check(f.view.left < 100, "unless Follow is off");

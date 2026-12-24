@@ -50,6 +50,50 @@ int main() {
     check(q.editorWidth == 1234 && q.editorHeight == 567, "the window size is saved");
     check(q.notes.count() == 1 && q.notes.notes()[0].lyric.empty(), "a note without a word is saved as one");
 
+    // The loop.
+    {
+        RetroVoxProcessor r;
+        r.setPlayHead(&head); r.setPlayConfigDetails(0, 2, 48000, 480); r.prepareToPlay(48000, 480);
+        juce::MemoryBlock kept;
+        auto play = [&](double seconds) { float peak = 0; for (int i = int(seconds * 100); --i >= 0;) { r.processBlock(b, m); peak = juce::jmax(peak, b.getMagnitude(0, 480)); if (head.playing) head.ppq += 0.02; } return peak; };
+        auto sync = [&] { r.getStateInformation(kept); };
+        rv::Note a; a.startPpq = 4; a.lengthPpq = 1; a.lyric = "la"; rv::Note z = a; z.startPpq = 12;
+        r.notes.place({a, z});
+        r.setLoop({4, 8, true}); sync();
+
+        head.playing = true; head.ppq = 0; play(1.0);
+        check(std::abs(r.shownPpq - 1.98) < 0.01, "with the host, the song plays as written before the loop");
+        head.ppq = 8; check(play(0.4) > 0.1f && r.shownPpq > 4 && r.shownPpq < 5, "then the loop repeats while the host plays on");
+        head.ppq = 12.6; play(0.02); check(std::abs(r.shownPpq - 4.62) < 0.01, "a place in the host always sounds the same");
+        head.ppq = 13.5; play(0.05); check(play(0.9) < 0.01f, "notes after the loop are not heard");
+        r.setLoop({4, 8, false}); sync(); head.ppq = 12; check(play(0.4) > 0.1f && r.shownPpq > 12, "turning it off returns to the host's position");
+        head.playing = false; play(0.5);
+
+        r.setLoop({4, 8, true}); sync();
+        r.marker = 3; r.preview = true; play(0.1); check(r.shownPpq > 3 && r.shownPpq < 4, "Preview starts at a marker before the loop");
+        play(10); check(r.preview && r.shownPpq >= 4 && r.shownPpq < 8, "and repeats until stopped");
+        r.preview = false; play(0.1); r.marker = 10; r.preview = true; play(0.02);
+        check(r.shownPpq >= 4 && r.shownPpq < 4.1, "a marker after the loop starts at the loop");
+        play(3); // on the second pass
+        const double at = r.shownPpq;
+        r.setLoop({4, 8, false}); sync(); play(0.02);
+        check(std::abs(r.shownPpq - at - 0.04) < 0.03, "turning it off carries on from the same place");
+        play(8); check(!r.preview, "to the end of the song");
+        r.setLoop({4, 8, true}); sync(); r.marker = 7; r.preview = true; play(0.1);
+        r.setLoop({4, 6, true}); sync(); play(0.02); check(r.shownPpq >= 4 && r.shownPpq < 4.1, "Preview left outside a changed loop returns to its start");
+        r.preview = false; play(0.1);
+
+        sync();
+        RetroVoxProcessor s; s.setStateInformation(kept.getData(), int(kept.getSize()));
+        check(s.loop() == rv::Loop{4, 6, true}, "the loop is saved");
+        auto xml = juce::AudioProcessor::getXmlFromBinary(kept.getData(), int(kept.getSize()));
+        auto load = [&] { juce::MemoryBlock d; juce::AudioProcessor::copyXmlToBinary(*xml, d); s.setStateInformation(d.getData(), int(d.getSize())); };
+        xml->setAttribute("loopEnd", "nan"); load(); check(s.loop() == rv::Loop{}, "a damaged loop is ignored");
+        for (const char* name : {"loop", "loopStart", "loopEnd"}) xml->removeAttribute(name);
+        s.setLoop({1, 2, true}); load(); check(s.loop() == rv::Loop{}, "an older project opens without one");
+        r.setPlayHead(nullptr);
+    }
+
     // The voice knobs: heard, saved, and neutral when a project from before them is opened.
     auto sing = [&](RetroVoxProcessor& r) {
         r.setPlayHead(&head); r.setPlayConfigDetails(0, 2, 48000, 480); r.prepareToPlay(48000, 480);

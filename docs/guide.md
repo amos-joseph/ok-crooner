@@ -45,11 +45,24 @@ A new note sings "la" until you give it a word.
 | Draw mode | B. Drag to draw, click a note to delete it |
 | Cut, copy, paste, duplicate, select all, undo, redo | Ctrl+X, C, V, D, A, Z, Y |
 | Set the start marker | Click the ruler. Preview and Paste start there |
+| Set a loop | Drag in the strip above the ruler |
+| Turn the loop on or off | **Loop**, or L |
+| Loop the selected notes | Ctrl+L |
 | Scroll | Mouse wheel; with Shift, sideways. Or drag the ruler sideways |
 | Zoom | Ctrl+wheel for time, Alt+wheel for pitch. Or drag the ruler up and down |
 | Insert or delete bars | Right-click |
 
 A note you move or add stays whole, and shortens or replaces whatever it lands on. Bar numbers assume that the whole song has the same time signature as the current position.
+
+## Looping
+
+Drag in the strip above the ruler to mark a section. Drag its ends to adjust it, or its middle to move it. It keeps to the grid unless you hold Alt. The **Loop** button and L turn it on and off. If nothing is marked yet, they loop the selected notes, or four bars from the start marker.
+
+- With Live, the song plays as written up to the end of the loop. After that the section repeats until Live stops, while Live plays on. Notes after the loop are not heard.
+- Use whole bars to stay in time with the rest of the song. Any other length shifts against it on each pass.
+- **Preview** repeats the section until you stop it. It starts at the start marker, or at the start of the loop if the marker is at or after its end.
+- **An export from Live includes the repeats.** Check that Loop is off if you don't want them.
+- The loop is saved with the project. Undo does not affect it, and inserting or deleting bars does not move it.
 
 ## Words
 
@@ -93,13 +106,13 @@ The button above Vintage / Clean shows the preset. Click it to choose another, o
 - `*` after the name means that a knob has moved since. Choose the preset again to restore it.
 - Your own presets are files in `Documents\OK Crooner\Presets`. To share one, send the file. To add one, put it in that folder. **Open the presets folder** in the menu takes you there.
 - If a knob is automated in Live, the automation wins over the preset.
-- Undo covers notes, not knobs or presets.
+- Undo covers notes, not knobs, presets or the loop.
 
 ## Good to know
 
 - One plugin sings one note at a time. For harmonies, add it to more tracks.
 - The words are English.
-- If playback starts exactly on a note, the consonants before the beat are cut off. Start a little earlier.
+- If playback starts exactly on a note, the consonants before the beat are cut off. Start a little earlier. Repeats of the plugin's own loop keep them.
 - Words are clearest between C1 and E4. Higher notes stay in tune, but the words blur.
 - If a note is marked as having too much text, use **Split** or add more notes.
 

@@ -40,6 +40,20 @@ People may now have songs that depend on how 1.0.0 sounds. Do not change the sou
 - An older project lacks the new settings, so `setStateInformation` fills in neutral values. State version is still 2.
 - `retrovox-cli` takes `--size`, `--gender`, `--brightness`, `--breath`, `--consonants`, `--intonation`, `--vibrato` and `--glide`.
 
+## The loop
+
+Added after 1.0.0 at the user's request; not released yet. Tested automatically and in the standalone app under Xvfb. The user has not yet tried it in Live.
+
+Decisions from the user:
+
+- It works in Preview and while the host plays. With the host, the song plays as written up to the loop's end, then the section repeats while the host moves on. A place in the host always sounds the same, so exports include the repeats.
+- Set it in the strip above the ruler, with the Loop button, L, Ctrl+L or "Loop selection". It snaps to the grid.
+- It is saved with the project, but is not in undo, not automatable, and not moved by inserting or deleting bars.
+- The first word keeps its opening consonants on every repeat. Notes across the loop's ends are cut there, and picked up part of the way through.
+- Changes are heard at once, or when the mouse is released. The playhead shows the place being sung.
+
+How it works: `withLoop` in `engine/score.cpp` writes the song up to the loop's end into the compiled score, then two more passes. `evalFrame` maps every later position onto the second pass, whose neighbours on both sides are other passes. So the position given to `Player` never jumps, and the voice runs on through the join. `Event::headCut` and `tailCut` hold what the loop cuts off a note, so the rest is laid out as in the whole note. Without a loop, the output is identical to 1.0.0; keep it so. State version is still 2: `loop`, `loopStart` and `loopEnd` are absent in older projects, which means no loop.
+
 ## How presets work
 
 - `plugin/Presets.*`: `PresetBank` holds the built-in list and reads the user's folder. Message thread only. The file name is the preset's name. Anything missing from a file is neutral.

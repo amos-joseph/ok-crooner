@@ -60,8 +60,9 @@ rv::Controls RetroVoxProcessor::controls() const {
 }
 
 void RetroVoxProcessor::publish(const std::vector<rv::Note>& ns) {
-    auto s = std::make_unique<rv::CompiledScore>(rv::compileScore(NoteModel::withPlaceholders(ns), shared->lexicon));
+    auto plain = rv::compileScore(NoteModel::withPlaceholders(ns), shared->lexicon);
     const juce::ScopedLock sl(stateLock);
+    auto s = std::make_unique<rv::CompiledScore>(rv::withLoop(std::move(plain), looping));
     songEnd = s->endPpq;
     scores.publish(std::move(s));
 }
@@ -91,6 +92,16 @@ void RetroVoxProcessor::flushEdits() {
         publish(ns);
     }
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); // the project has unsaved changes
+}
+
+void RetroVoxProcessor::setLoop(const rv::Loop& l) {
+    adoptLoadedNotes(); // or the project being loaded would replace this
+    {
+        const juce::ScopedLock sl(stateLock);
+        if (looping == l) return;
+        looping = l;
+    }
+    edited = true;
 }
 
 void RetroVoxProcessor::audition(const rv::Note& n) {
@@ -137,20 +148,25 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
     const double ppqPerSample = t.bpm / 60.0 / getSampleRate();
     bpmNow = t.bpm;
+    const rv::CompiledScore* score = scores.acquire();
+    const rv::Loop loop = score ? score->loop : rv::Loop{};
     if (t.playing) preview = previewing = false; // the host takes over
     else if (preview.load()) {
         const double from = marker.load();
-        if (!previewing || std::abs(from - previewFrom) > 1e-9) previewPpq = previewFrom = from; // begin, or the marker moved
+        const bool begin = !previewing || std::abs(from - previewFrom) > 1e-9; // or the marker moved
+        if (begin) previewPpq = previewFrom = from;
+        else if (loop != previewLoop) previewPpq = previewLoop.position(previewPpq); // carry on from the place being sung
+        if ((begin || loop != previewLoop) && loop.active() && previewPpq >= loop.end) previewPpq = loop.start;
+        previewLoop = loop;
         previewing = true;
         t.ppq = previewPpq;
         t.playing = true;
         previewPpq += buffer.getNumSamples() * ppqPerSample;
-        if (previewPpq > songEnd.load() + 0.5) preview = previewing = false;
+        if (!loop.active() && previewPpq > songEnd.load() + 0.5) preview = previewing = false;
     } else previewing = false;
 
     const rv::VoiceParams v = rv::shape(controls());
     const float target = juce::Decibels::decibelsToGain(gainParam->load());
-    const rv::CompiledScore* score = scores.acquire();
     const int total = buffer.getNumSamples(), chunk = int(mono.size());
     auto mix = [&](int at, int n, float from, float to) {
         for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.addFromWithRamp(c, at, mono.data(), n, from, to);
@@ -167,7 +183,7 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         mix(at, n, from, to);
     }
     gain = target;
-    shownPpq = t.ppq;
+    shownPpq = loop.position(t.ppq);
     shownPlaying = t.playing;
 }
 
@@ -182,6 +198,9 @@ void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
         const juce::ScopedLock sl(stateLock);
         state.appendChild(saved.createCopy(), nullptr);
         state.setProperty("preset", preset, nullptr);
+        state.setProperty("loop", looping.on, nullptr);
+        state.setProperty("loopStart", looping.start, nullptr);
+        state.setProperty("loopEnd", looping.end, nullptr);
     }
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, out);
 }
@@ -208,8 +227,11 @@ void RetroVoxProcessor::setStateInformation(const void* data, int size) {
             state.appendChild(juce::ValueTree("PARAM", {{"id", q->getParameterID()}, {"value", q->convertFrom0to1(q->getDefaultValue())}}), nullptr);
     params.replaceState(state);
     const auto ns = NoteModel::toNotes(tree);
+    rv::Loop l{double(state.getProperty("loopStart", 0.0)), double(state.getProperty("loopEnd", 0.0)), bool(state.getProperty("loop", false))};
+    if (!l.valid()) l = {}; // also a project from before loops
     {
         const juce::ScopedLock sl(stateLock);
+        looping = l;
         saved = tree;
         preset = state.getProperty("preset", "").toString();
         loaded = true;

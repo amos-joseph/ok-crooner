@@ -2,6 +2,7 @@
 #pragma once
 #include "lexicon.h"
 #include "phonemes.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -53,15 +54,29 @@ struct Event {                  // one syllable (or held vowel, or whole word) o
     std::vector<Phoneme> phones; // what is sung here, for display
     bool cut = false;           // too much text for one note: the rest is not sung
     bool holds = false;         // a "-" note: joined to the previous vowel
+    double headCut = 0, tailCut = 0; // quarter notes of the note that lie outside the loop, before start and after end
     // Speak melody
     double phraseStart = 0, phraseEnd = 1;
     float accent = 0;           // semitones
     bool phraseLast = false, question = false;
 };
 
+// A section that repeats. The song plays as written up to `end`; from there on, the section repeats for ever.
+struct Loop {
+    double start = 0, end = 0; // quarter notes
+    bool on = false;
+    static constexpr double kMinLength = 0.125; // a 1/32 note
+    bool valid() const { return start >= 0 && end - start >= kMinLength - 1e-9 && end < 1e9; } // false for NaN
+    bool active() const { return on && valid(); }
+    double position(double ppq) const;  // the place in the song that is heard at a position of the transport
+    bool operator==(const Loop& o) const { const std::equal_to<double> eq; return eq(start, o.start) && eq(end, o.end) && on == o.on; }
+    bool operator!=(const Loop& o) const { return !(*this == o); }
+};
+
 struct CompiledScore {
     std::vector<Event> events; // sorted, not overlapping
     double endPpq = 0;
+    Loop loop;                 // if active, `events` holds the song up to the loop's end, then two more passes
 };
 
 struct Frame {
@@ -77,6 +92,10 @@ struct Placed { int event; int seg; Ph ph; bool vowel; double t0, t1; };
 std::vector<Placed> placeSegments(const CompiledScore&, double bpm, const VoiceParams&);
 
 CompiledScore compileScore(std::vector<Note> notes, const Lexicon&);
+
+// Writes out the repeats, so that the end of each pass leads into the next as if the notes had been copied.
+// An inactive loop leaves the score as it is.
+CompiledScore withLoop(CompiledScore, const Loop&);
 
 // Lay a sentence out as Speak notes at a natural rate.
 std::vector<Note> layoutSpeech(const std::string& text, const Lexicon&, double bpm, int midiPitch, double startPpq = 0);

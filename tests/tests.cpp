@@ -374,6 +374,57 @@ static void determinism() {
     }
 }
 
+static void looping() {
+    const VoiceParams v;
+    const Loop loop{4, 8, true};
+    CHECK(loop.position(3) == 3 && loop.position(8) == 4 && loop.position(11) == 7 && loop.position(12) == 4 && loop.position(18.5) == 6.5, "position");
+    CHECK((Loop{4, 8, false}.position(11)) == 11, "off");
+    CHECK(!(Loop{4, 4.1, true}.active()) && !(Loop{-1, 4, true}.active()) && !(Loop{NAN, 4, true}.active()) && !(Loop{0, NAN, true}.active()), "refuses a bad loop");
+
+    auto far = [](const Frame& a, const Frame& b) { float d = std::abs(a.f0 - b.f0) / 100; for (size_t k = 0; k < a.p.size(); ++k) d = std::max(d, std::abs(a.p[k] - b.p[k]) / (1 + std::abs(a.p[k]))); return d; };
+    // Whole notes: the same as writing the notes out again, so the first word keeps its consonants on every pass.
+    const std::vector<Note> intro = {note(0, 1, 50, "hello"), note(2, 1.5, 48, "there")};
+    const std::vector<Note> part = {note(4, 1, 48, "stop"), note(5.5, 1, 52, "daisy"), note(6.5, 0.9, 55, "+")};
+    auto song = intro; song.insert(song.end(), part.begin(), part.end());
+    auto copied = song;
+    for (int pass = 1; pass < 4; ++pass) for (auto n : part) { n.startPpq += 4 * pass; copied.push_back(n); }
+    song.push_back(note(8, 2, 60, "never"));
+    const auto plain = compileScore(copied, lex()), looped = withLoop(compileScore(song, lex()), loop);
+    float worst = 0;
+    for (double q = -0.5; q < 17; q += 0.003) worst = std::max(worst, far(evalFrame(plain, q, 120, v), evalFrame(looped, q, 120, v)));
+    CHECK(worst < 1e-3f, "differs from copied notes by %.4f", double(worst));
+    float before = 0;
+    for (double q = 7.7; q < 8; q += 0.005) { const auto f = evalFrame(looped, q, 120, v); before = std::max({before, f.p[pGR1], f.p[pGR2], f.p[pGR3]}); }
+    CHECK(before > 0.01f, "the S of stop comes before the repeat");
+
+    // Notes across both ends: stopped at the end, and picked up part of the way through, exactly where they were.
+    const auto held = compileScore({note(2, 4, 48, "strange"), note(6, 4, 52, "days")}, lex());
+    const auto cut = withLoop(held, loop);
+    for (double q = 4.3; q < 5; q += 0.05) CHECK(far(evalFrame(held, q, 120, v), evalFrame(cut, q + 4, 120, v)) < 1e-3f, "not picked up in place at %.2f", q);
+    for (double q = 6.3; q < 7.8; q += 0.05) CHECK(far(evalFrame(held, q, 120, v), evalFrame(cut, q, 120, v)) < 1e-3f, "changed before the end at %.2f", q);
+    for (double q = 8; q < 12; q += 0.01) CHECK(far(evalFrame(cut, q, 120, v), evalFrame(cut, q + 400, 120, v)) < 0.01f, "passes differ at %.2f", q);
+
+    // No clicks at the joins, and no loop or note that upsets it.
+    for (bool vintage : {true, false}) {
+        VoiceParams w; w.vintage = vintage;
+        for (auto [a, b] : std::vector<std::pair<double, double>>{{4, 8}, {3, 5}, {2.5, 2.625}, {0, 0.5}, {0.9, 7.1}, {20, 24}, {5, 30}}) {
+            const auto whole = tune();
+            const auto cs = withLoop(whole, {a, b, true});
+            const auto x = play(cs, 48000, 256, 0, 40, w);
+            float peak = 0; bool finite = true;
+            for (float s : x) { finite &= std::isfinite(s); peak = std::max(peak, std::abs(s)); }
+            CHECK(finite && peak < 1, "loop %.3f to %.3f: peak %.2f", a, b, double(peak));
+            CHECK(maxStep(x) < maxStep(play(whole, 48000, 256, 0, 10, w)) * 1.35f, "click in loop %.3f to %.3f: step %.3f", a, b, double(maxStep(x)));
+        }
+    }
+    for (const char* w : {"", "+", "-", "...", "s", "antidisestablishmentarianism"})
+        for (NoteMode m : {NoteMode::Sing, NoteMode::Speak}) {
+            const auto cs = withLoop(compileScore({note(0, 3, 60, w, m), note(3, 0.1, 60, w, m), note(3.1, 9, 50, w, m)}, lex()), {1, 3.5, true});
+            for (double q = 0; q < 20; q += 0.01) for (float p : evalFrame(cs, q, 120, v).p) CHECK(std::isfinite(p), "%s at %.2f", w, q);
+        }
+    for (float p : evalFrame(withLoop(compileScore({}, lex()), loop), 50, 120, v).p) CHECK(std::isfinite(p), "empty song");
+}
+
 static void robustness() {
     const VoiceParams v;
     CHECK(renderScore(compileScore({}, lex()), 120, v, 44100).size() > 0, "empty score");
@@ -391,7 +442,7 @@ static void robustness() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, std::function<void()>> groups = {{"lexicon", lexicon}, {"syllables", syllables}, {"timing", timing},
-        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"audition", audition}, {"controls", controls}, {"determinism", determinism}, {"robustness", robustness}};
+        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"audition", audition}, {"controls", controls}, {"determinism", determinism}, {"looping", looping}, {"robustness", robustness}};
     for (auto& [name, fn] : groups) if (argc < 2 || name == argv[1]) { fn(); std::printf("%s: %s\n", name.c_str(), fails ? "FAILED" : "ok"); }
     return fails ? 1 : 0;
 }

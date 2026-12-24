@@ -16,12 +16,14 @@ inline float ease(float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 
 inline float bump(double x) { return std::abs(x) >= 1 ? 0.0f : float(0.5 + 0.5 * std::cos(3.14159265358979 * x)); }
 
 // How consonants at one end of a note are squeezed to leave room for the vowel.
-struct Fit { float kOnsetNext = 1, kCoda = 1; double bodyEnd = 0; };
+struct Fit { float kOnsetNext = 1, kCoda = 1; double bodyEnd = 0, cutAt = 1e300; };
 
 struct Layout {
     double t0[kMaxSegs + 1]; // start of each segment in seconds (absolute), plus the end
-    int n = 0;
+    int first = 0, n = 0;    // the segments heard are first .. n-1; a loop may cut some off
+    bool stay = false;       // the last one is cut before its diphthong would have moved
 };
+inline float glideTime(float len) { return std::min(0.16f, len * 0.75f); }
 
 class Timeline {
 public:
@@ -30,6 +32,9 @@ public:
 
     double start(int i) const { return ev_[size_t(i)].start * spq_; }
     double end(int i) const { return ev_[size_t(i)].end * spq_; }
+    // The whole note, including what a loop cuts off.
+    double noteStart(int i) const { const Event& e = ev_[size_t(i)]; return (e.start - e.headCut) * spq_; }
+    double noteEnd(int i) const { const Event& e = ev_[size_t(i)]; return (e.end + e.tailCut) * spq_; }
     int size() const { return int(ev_.size()); }
 
     // Fit between event i and event i+1.
@@ -37,9 +42,9 @@ public:
         Fit f;
         const Event& e = ev_[size_t(i)];
         const float C = e.codaDur * c_, B = e.bodyFixed * c_;
-        const bool hasNext = i + 1 < size();
+        const bool cut = e.tailCut > 0, hasNext = i + 1 < size() && !cut;
         const float O = hasNext ? ev_[size_t(i) + 1].onsetDur * c_ : 0;
-        const float L = float(end(i) - start(i));
+        const float L = float(noteEnd(i) - noteStart(i));
         const float G = hasNext ? float(start(i + 1) - end(i)) : 1e9f;
         int vowels = 0;
         for (int s = e.nOnset; s < e.nOnset + e.nBody; ++s) vowels += e.segs[size_t(s)].vowel;
@@ -52,31 +57,55 @@ public:
                 f.kOnsetNext = O > 0 ? std::clamp(G / O, 0.004f, 1.0f) : 1;
             } else f.kCoda = f.kOnsetNext = std::clamp(k, 0.004f, 1.0f);
         }
-        f.bodyEnd = end(i);
+        f.bodyEnd = noteEnd(i);
         if (hasNext) f.bodyEnd = std::min(f.bodyEnd, start(i + 1) - double(O * f.kOnsetNext));
+        if (cut) { // laid out as if it went on, then stopped to make way for the next note's opening consonants
+            f.cutAt = end(i);
+            if (i + 1 < size()) {
+                const float lead = ev_[size_t(i) + 1].onsetDur * c_;
+                const double gap = start(i + 1) - end(i), room = gap + 0.6 * (end(i) - start(i));
+                if (lead > 0) f.kOnsetNext = float(std::clamp(room / double(lead), 0.004, 1.0));
+                f.cutAt = std::min(f.cutAt, start(i + 1) - double(lead * f.kOnsetNext));
+            }
+        }
         return f;
     }
 
     void layout(int i, const Fit& before, const Fit& after, Layout& out) const {
         const Event& e = ev_[size_t(i)];
         const int n = int(e.segs.size());
+        out.first = 0;
         out.n = n;
-        double t = start(i);
+        out.stay = false;
+        double t = noteStart(i);
         for (int s = e.nOnset - 1; s >= 0; --s) { t -= double(e.segs[size_t(s)].dur * c_ * before.kOnsetNext); out.t0[s] = t; }
         const float kc = c_ * after.kCoda;
-        const float room = std::max(0.0f, float(after.bodyEnd - start(i)) - (e.codaDur + e.bodyFixed) * kc);
+        const float room = std::max(0.0f, float(after.bodyEnd - noteStart(i)) - (e.codaDur + e.bodyFixed) * kc);
         const float N = std::max(1e-6f, e.bodyVowels);
         float scale = 1, extra = 0;
         if (e.mode == NoteMode::Speak) scale = std::min(room / N, 2.0f); // speech is not held like a sung note
         else if (room <= N) scale = room / N;
         else extra = room - N;
-        t = start(i);
+        t = noteStart(i);
         for (int s = e.nOnset; s < n; ++s) {
             out.t0[s] = t;
             const Seg& g = e.segs[size_t(s)];
             t += double(g.vowel ? g.dur * scale + (s == e.mainVowel ? extra : 0.0f) : g.dur * kc);
         }
         out.t0[n] = t;
+        if (e.headCut > 0) {
+            while (out.first < out.n && out.t0[out.first + 1] <= start(i)) ++out.first;
+            out.t0[out.first] = std::max(out.t0[out.first], start(i));
+        }
+        if (after.cutAt < out.t0[out.n]) {
+            while (out.n > out.first && out.t0[out.n - 1] >= after.cutAt) --out.n;
+            if (out.n > out.first) {
+                const float len = float(out.t0[out.n] - out.t0[out.n - 1]);
+                out.stay = out.t0[out.n] - after.cutAt > double(glideTime(len));
+                out.t0[out.n] = after.cutAt;
+            }
+        }
+        if (out.first >= out.n) out.first = out.n = 0;
     }
 
 private:
@@ -91,7 +120,7 @@ constexpr double kJoin = 0.004; // segments closer than this are contiguous
 float notePitch(const CompiledScore& cs, int i, double t, double ppq, double spq, const VoiceParams& v) {
     const Event& e = cs.events[size_t(i)];
     float st = e.pitch;
-    const double since = t - e.start * spq;
+    const double since = t - (e.start - e.headCut) * spq;
     if (e.mode == NoteMode::Sing) {
         const float glide = e.glide + v.glide, vibrato = e.vibDepth + v.vibrato;
         if (glide > 0 && i > 0 && cs.events[size_t(i) - 1].mode == NoteMode::Sing) {
@@ -110,7 +139,7 @@ float notePitch(const CompiledScore& cs, int i, double t, double ppq, double spq
     for (int j = std::max(0, i - 1); j <= std::min(int(cs.events.size()) - 1, i + 1); ++j) {
         const Event& a = cs.events[size_t(j)];
         if (a.accent <= 0 || a.mode != NoteMode::Speak || a.phraseStart != e.phraseStart) continue;
-        double at = a.start * spq + 0.055;
+        double at = (a.start - a.headCut) * spq + 0.055;
         // Accent the stressed vowel, which may not be the first in the word.
         for (int s = a.nOnset; s < a.mainVowel; ++s) at += double(a.segs[size_t(s)].dur);
         const double d = t - at;
@@ -134,6 +163,8 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     fr.p[pBR1] = fr.p[pBR2] = fr.p[pBR3] = 1000;
     fr.f0 = 110;
     if (cs.events.empty()) return fr;
+    if (cs.loop.active() && ppq >= cs.loop.end) // every repeat is the second pass, which has a pass on either side of it
+        ppq = cs.loop.position(ppq) + (cs.loop.end - cs.loop.start);
 
     const Timeline tl(cs, bpm, v);
     const double spq = 60.0 / std::max(1.0, bpm), t = ppq * spq;
@@ -156,8 +187,8 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     int ci = -1, sj = -1;
     for (int i = hi; i >= lo && ci < 0; --i) {
         const Layout& L = lay[i - lo];
-        if (L.n == 0 || t < L.t0[0] || t >= L.t0[L.n]) continue;
-        sj = int(std::upper_bound(L.t0, L.t0 + L.n + 1, t) - L.t0) - 1;
+        if (L.n == 0 || t < L.t0[L.first] || t >= L.t0[L.n]) continue;
+        sj = int(std::upper_bound(L.t0 + L.first, L.t0 + L.n + 1, t) - L.t0) - 1;
         sj = std::min(sj, L.n - 1);
         ci = i;
     }
@@ -165,17 +196,17 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     fr.f0 = 440.0f * std::pow(2.0f, (notePitch(cs, pitchEvent, t, ppq, spq, v) - 69.0f) / 12.0f);
     if (ci < 0) return fr;
 
-    struct Ref { const Seg* s = nullptr; double t0 = 0, t1 = 0; int ev = 0; };
+    struct Ref { const Seg* s = nullptr; double t0 = 0, t1 = 0; int ev = 0; bool stay = false; };
     auto neighbour = [&](int i, int s, int dir) -> Ref {
         const Layout& L = lay[i - lo];
         s += dir;
-        if (s >= 0 && s < L.n) return {&cs.events[size_t(i)].segs[size_t(s)], L.t0[s], L.t0[s + 1], i};
+        if (s >= L.first && s < L.n) return {&cs.events[size_t(i)].segs[size_t(s)], L.t0[s], L.t0[s + 1], i, L.stay && s == L.n - 1};
         const int k = i + dir;
         if (k < lo || k > hi || lay[k - lo].n == 0) return {};
         const Layout& M = lay[k - lo];
-        if (dir > 0) { if (M.t0[0] - L.t0[L.n] > kJoin) return {}; return {&cs.events[size_t(k)].segs[0], M.t0[0], M.t0[1], k}; }
-        if (L.t0[0] - M.t0[M.n] > kJoin) return {};
-        return {&cs.events[size_t(k)].segs[size_t(M.n - 1)], M.t0[M.n - 1], M.t0[M.n], k};
+        if (dir > 0) { if (M.t0[M.first] - L.t0[L.n] > kJoin) return {}; return {&cs.events[size_t(k)].segs[size_t(M.first)], M.t0[M.first], M.t0[M.first + 1], k, M.stay && M.first == M.n - 1}; }
+        if (L.t0[L.first] - M.t0[M.n] > kJoin) return {};
+        return {&cs.events[size_t(k)].segs[size_t(M.n - 1)], M.t0[M.n - 1], M.t0[M.n], k, M.stay};
     };
 
     const Layout& L = lay[ci - lo];
@@ -185,17 +216,19 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     const float len = float(std::max(1e-5, b - a));
     const Ref P = neighbour(ci, sj, -1), N = neighbour(ci, sj, +1);
 
+    const bool stay = L.stay && sj == L.n - 1;
+
     // Formant targets at the start and end of a segment, allowing for borrowed ones.
-    auto formant = [&](const Seg& s, int k, bool atEnd) -> float {
-        return (s.isGlide && atEnd && k <= pF3) ? s.glideF[k - pF1] : s.v[size_t(k)];
+    auto formant = [&](const Seg& s, int k, bool atEnd, bool stays) -> float {
+        return (s.isGlide && atEnd && !stays && k <= pF3) ? s.glideF[k - pF1] : s.v[size_t(k)];
     };
     float x[kNumParams];
     for (int k = 0; k < kNumParams; ++k) x[k] = S.v[size_t(k)];
 
     const float since = float(t - a), left = float(b - t);
-    if (S.isGlide) {
+    if (S.isGlide && !stay) {
         // Hold the first vowel, then move to the second near the end.
-        const float g = std::min(0.16f, len * 0.75f);
+        const float g = glideTime(len);
         const float w = ease((since - (len - g)) / (g * 0.9f));
         for (int k = pF1; k <= pF3; ++k) x[k] += w * (S.glideF[k - pF1] - x[k]);
     }
@@ -207,15 +240,16 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
         const Seg& D = meDominant ? S : O;
         const Seg& W = meDominant ? O : S;
         const bool dAtEnd = (&D == &S) != atStart, wAtEnd = !dAtEnd;
+        const bool dStays = meDominant ? stay : R.stay, wStays = meDominant ? R.stay : stay;
         float T = std::min(meDominant ? D.intl : D.ext, len * 0.6f);
         if (D.rank == W.rank) T = std::min(0.045f, len * 0.5f);
         const float d = atStart ? since : left;
         if (T <= 1e-4f || d >= T) return;
         const float w = 1 - ease(d / T);
         for (int k = pF1; k <= pFNZ; ++k) {
-            const float dv = formant(D, k, dAtEnd), wv = formant(W, k, wAtEnd);
+            const float dv = formant(D, k, dAtEnd, dStays), wv = formant(W, k, wAtEnd, wStays);
             const float edge = dv + D.prop * (wv - dv);
-            const float mine = formant(S, k, !atStart);
+            const float mine = formant(S, k, !atStart, stay);
             x[k] += w * (edge - mine);
         }
     };
@@ -262,7 +296,7 @@ std::vector<Placed> placeSegments(const CompiledScore& cs, double bpm, const Voi
         const Fit f = tl.fit(i);
         Layout L;
         tl.layout(i, prev, f, L);
-        for (int s = 0; s < L.n; ++s) {
+        for (int s = L.first; s < L.n; ++s) {
             const Seg& g = cs.events[size_t(i)].segs[size_t(s)];
             out.push_back({i, s, g.ph, g.vowel, L.t0[s], L.t0[s + 1]});
         }
@@ -463,6 +497,38 @@ CompiledScore compileScore(std::vector<Note> notes, const Lexicon& lex) {
         }
         i = j + 1;
     }
+    return cs;
+}
+
+double Loop::position(double ppq) const {
+    return !active() || ppq < end ? ppq : start + std::fmod(ppq - end, end - start);
+}
+
+CompiledScore withLoop(CompiledScore cs, const Loop& loop) {
+    if (!loop.active()) return cs;
+    const std::vector<Event> song = std::move(cs.events);
+    const double length = loop.end - loop.start;
+    constexpr double kTiny = 1e-6; // a note that only just reaches in is not meant to be heard
+    cs.events.clear();
+    cs.events.reserve(song.size() * 3);
+    auto add = [&](double from, double shift, bool repeat) {
+        bool first = true;
+        for (const Event& s : song) {
+            if (s.end <= from + kTiny || s.start >= loop.end - kTiny) continue;
+            Event e = s;
+            if (e.start < from - kTiny) { e.headCut = from - e.start; e.start = from; e.onsetDur = 0; }
+            if (e.end > loop.end + kTiny) { e.tailCut = e.end - loop.end; e.end = loop.end; }
+            if (repeat && first) e.holds = false; // the vowel it held is not the one before it now
+            first = false;
+            e.start += shift; e.end += shift;
+            e.phraseStart += shift; e.phraseEnd += shift;
+            cs.events.push_back(std::move(e));
+        }
+    };
+    add(-1e300, 0, false);
+    add(loop.start, length, true);
+    add(loop.start, 2 * length, true);
+    cs.loop = loop;
     return cs;
 }
 

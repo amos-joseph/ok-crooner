@@ -37,8 +37,8 @@ PianoRoll::PianoRoll(NoteModel& m, View& v, const rv::Lexicon& lex) : model(m), 
 
 // --- Geometry -------------------------------------------------------------------------------
 
-int PianoRoll::pitchAt(float y) const { return jlimit(0, 127, int(std::ceil(view.top - (y - float(kRuler)) / view.rowHeight))); }
-Rectangle<int> PianoRoll::gridArea() const { return {kKeys, kRuler, jmax(1, getWidth() - kKeys - kBar), jmax(1, getHeight() - kRuler - kBar)}; }
+int PianoRoll::pitchAt(float y) const { return jlimit(0, 127, int(std::ceil(view.top - (y - float(kTop)) / view.rowHeight))); }
+Rectangle<int> PianoRoll::gridArea() const { return {kKeys, kTop, jmax(1, getWidth() - kKeys - kBar), jmax(1, getHeight() - kTop - kBar)}; }
 Rectangle<float> PianoRoll::boundsOf(const rv::Note& n) const {
     return {xOf(n.startPpq), yOf(n.midiPitch), jmax(2.0f, float(n.lengthPpq * view.beatWidth)), view.rowHeight};
 }
@@ -79,9 +79,9 @@ void PianoRoll::zoomTime(double factor, float atX) {
     limitView();
 }
 void PianoRoll::zoomPitch(float factor, float atY) {
-    const float at = view.top - (atY - float(kRuler)) / view.rowHeight;
+    const float at = view.top - (atY - float(kTop)) / view.rowHeight;
     view.rowHeight = jlimit(6.0f, 48.0f, view.rowHeight * factor);
-    view.top = at + (atY - float(kRuler)) / view.rowHeight;
+    view.top = at + (atY - float(kTop)) / view.rowHeight;
     limitView();
 }
 void PianoRoll::scrollBarMoved(ScrollBar* bar, double start) {
@@ -103,7 +103,7 @@ void PianoRoll::showNotes() {
 
 void PianoRoll::resized() {
     auto r = getLocalBounds();
-    down.setBounds(r.removeFromRight(kBar).withTrimmedTop(kRuler).withTrimmedBottom(kBar));
+    down.setBounds(r.removeFromRight(kBar).withTrimmedTop(kTop).withTrimmedBottom(kBar));
     across.setBounds(r.removeFromBottom(kBar).withTrimmedLeft(kKeys));
     if (!view.placed && getHeight() > 100) showNotes(); else limitView();
 }
@@ -142,6 +142,61 @@ void PianoRoll::setTransport(double ppq, bool isPlaying, int beatsPerBar, int be
     const bool visible = ppq >= view.left && ppq < view.left + wide * 0.95;
     if (visible) wanderedOff = false;
     else if (!wanderedOff) { view.left = jmax(0.0, ppq - wide * 0.05); limitView(); }
+}
+
+// --- Loop -----------------------------------------------------------------------------------
+
+void PianoRoll::setLoop(const rv::Loop& l) { if (looping != l) { looping = l; repaint(); } }
+
+void PianoRoll::changeLoop(const rv::Loop& l) {
+    if (looping == l) return;
+    looping = l;
+    repaint();
+    if (onLoopChange) onLoopChange(l);
+}
+
+rv::Loop PianoRoll::around(const std::vector<rv::Note>& ns) const {
+    double from = ns.front().startPpq, to = endOf(ns.back());
+    if (view.grid > 0) { from = std::floor(from / view.grid + 1e-6) * view.grid; to = std::ceil(to / view.grid - 1e-6) * view.grid; }
+    return {from, jmax(to, from + rv::Loop::kMinLength), true};
+}
+
+void PianoRoll::toggleLoop() {
+    if (drag != Drag::none) return;
+    auto l = looping;
+    if (l.valid()) l.on = !l.on;
+    else if (const auto ns = chosen(); !ns.empty()) l = around(ns);
+    else l = {view.marker, view.marker + 4 * barLength(), true};
+    changeLoop(l);
+}
+
+void PianoRoll::loopSelection() { if (const auto ns = chosen(); !ns.empty()) changeLoop(around(ns)); }
+
+PianoRoll::Drag PianoRoll::loopPartAt(float x) const {
+    if (!looping.valid()) return Drag::loopNew;
+    const float a = xOf(looping.start), b = xOf(looping.end), edge = jmin(kEdge, (b - a) / 4);
+    if (x < a - 2 || x > b + 2) return Drag::loopNew;
+    return x < a + edge ? Drag::loopStart : x > b - edge ? Drag::loopEnd : Drag::loopMove;
+}
+
+void PianoRoll::dragLoop(Point<float> p, bool free) {
+    const double beat = jmax(0.0, beatAt(p.x)), by = beat - downBeat;
+    const double least = free ? rv::Loop::kMinLength : jmax(gridStep(), rv::Loop::kMinLength);
+    newLoop = looping;
+    if (drag == Drag::loopNew) {
+        const double from = jmax(0.0, snap(downBeat, free)), to = jmax(0.0, snap(beat, free));
+        newLoop = {jmin(from, to), jmax(from, to), true};
+        if (newLoop.end - newLoop.start < least) {
+            if (to < from) newLoop.start = jmax(0.0, newLoop.end - least);
+            newLoop.end = jmax(newLoop.end, newLoop.start + least);
+        }
+    } else if (drag == Drag::loopStart) newLoop.start = jlimit(0.0, jmax(0.0, looping.end - jmin(least, looping.end - looping.start)), snap(looping.start + by, free));
+    else if (drag == Drag::loopEnd) newLoop.end = jmax(looping.start + jmin(least, looping.end - looping.start), snap(looping.end + by, free));
+    else {
+        newLoop.start = jmax(0.0, snap(looping.start + by, free));
+        newLoop.end = newLoop.start + (looping.end - looping.start);
+    }
+    repaint();
 }
 
 void PianoRoll::setGrid(double g) { view.grid = g; repaint(); }
@@ -328,6 +383,7 @@ bool PianoRoll::keyPressed(const KeyPress& k) {
             case 'x': cut(); return true;
             case 'v': paste(); return true;
             case 'd': duplicate(); return true;
+            case 'l': loopSelection(); return true;
             default: return false;
         }
     }
@@ -340,6 +396,7 @@ bool PianoRoll::keyPressed(const KeyPress& k) {
     else if (code == KeyPress::escapeKey) { selected.clear(); repaint(); }
     else if (code == KeyPress::returnKey) editLyric();
     else if (code == 'b' || code == 'B') setDraw(!view.draw);
+    else if (code == 'l' || code == 'L') toggleLoop();
     else return false;
     return true;
 }
@@ -359,6 +416,7 @@ void PianoRoll::showMenu() {
     m.addItem(4, "Duplicate", any);
     m.addItem(5, "Delete", any);
     m.addItem(6, "Select all", !notes.empty());
+    m.addItem(11, "Loop selection", any);
     m.addSeparator();
     for (int b : {1, 2, 4, 8, 16}) {
         const String label = b == 1 ? String("1 bar") : String(b) + " bars";
@@ -381,6 +439,7 @@ void PianoRoll::showMenu() {
         else if (id == 8) r.splitSelected();
         else if (id == 9) r.setMode(rv::NoteMode::Sing);
         else if (id == 10) r.setMode(rv::NoteMode::Speak);
+        else if (id == 11) r.loopSelection();
         else if (id > 200) r.deleteBars(id - 200);
         else if (id > 100) r.insertBars(id - 100);
     });
@@ -405,8 +464,15 @@ void PianoRoll::mouseDown(const MouseEvent& e) {
     dragged = copying = narrow = false;
     heardPitch = -1;
 
-    if (e.position.y < float(kRuler)) { if (!e.mods.isPopupMenu()) drag = Drag::ruler; else showMenu(); return; }
     downBeat = beatAt(e.position.x);
+    if (e.position.y < float(kLoop) && !e.mods.isPopupMenu()) {
+        if (e.position.x < float(kKeys)) return;
+        drag = loopPartAt(e.position.x);
+        newLoop = looping;
+        beginDragAutoRepeat(40);
+        return;
+    }
+    if (e.position.y < float(kTop)) { if (!e.mods.isPopupMenu()) drag = Drag::ruler; else showMenu(); return; }
     downPitch = pitchAt(e.position.y);
     if (e.position.x < float(kKeys)) {
         drag = Drag::keys;
@@ -477,10 +543,11 @@ void PianoRoll::mouseDrag(const MouseEvent& e) {
     // Scroll when the mouse leaves the grid. Dragging works in beats and pitches, so it carries on correctly.
     const auto g = gridArea().toFloat();
     const float dx = e.position.x < g.getX() ? e.position.x - g.getX() : jmax(0.0f, e.position.x - g.getRight());
-    const float dy = e.position.y < g.getY() ? e.position.y - g.getY() : jmax(0.0f, e.position.y - g.getBottom());
+    const float dy = loopDragging() ? 0.0f : e.position.y < g.getY() ? e.position.y - g.getY() : jmax(0.0f, e.position.y - g.getBottom());
     if (!approximatelyEqual(dx, 0.0f) || !approximatelyEqual(dy, 0.0f))
         scrollBy(double(jlimit(-40.0f, 40.0f, dx)) / view.beatWidth, -jlimit(-1.0f, 1.0f, dy * 0.05f));
-    updateDrag(e.position, e.mods);
+    if (loopDragging()) dragLoop(e.position, e.mods.isAltDown());
+    else updateDrag(e.position, e.mods);
 }
 
 void PianoRoll::updateDrag(Point<float> p, ModifierKeys mods) {
@@ -533,6 +600,8 @@ void PianoRoll::mouseUp(const MouseEvent& e) {
             view.marker = jmax(0.0, snap(beatAt(e.position.x), e.mods.isAltDown()));
             if (onViewChange) onViewChange();
         }
+    } else if (loopDragging()) {
+        if (dragged) changeLoop(newLoop);
     } else if (was == Drag::create || (dragged && (was == Drag::move || was == Drag::left || was == Drag::right))) {
         auto ns = moving;
         bool changed = was == Drag::create || copying;
@@ -552,7 +621,12 @@ void PianoRoll::mouseUp(const MouseEvent& e) {
 
 void PianoRoll::mouseMove(const MouseEvent& e) {
     auto shape = MouseCursor::NormalCursor;
-    if (e.position.y < float(kRuler)) shape = MouseCursor::PointingHandCursor;
+    if (e.position.y < float(kLoop)) {
+        const auto part = loopPartAt(e.position.x);
+        if (part == Drag::loopStart) shape = MouseCursor::LeftEdgeResizeCursor;
+        else if (part == Drag::loopEnd) shape = MouseCursor::RightEdgeResizeCursor;
+        else if (part == Drag::loopMove) shape = MouseCursor::PointingHandCursor;
+    } else if (e.position.y < float(kTop)) shape = MouseCursor::PointingHandCursor;
     else if (e.position.x >= float(kKeys)) {
         const auto part = hitTest(e.position).part;
         if (view.draw) shape = MouseCursor::CrosshairCursor;
@@ -643,18 +717,29 @@ void PianoRoll::paint(Graphics& g) {
         Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(kKeys, 0, area.getWidth(), getHeight() - kBar);
         g.setColour(look::field);
-        g.fillRect(kKeys, 0, area.getWidth(), kRuler);
+        g.fillRect(kKeys, kLoop, area.getWidth(), kRuler);
+        g.setColour(look::panel);
+        g.fillRect(kKeys, 1, area.getWidth(), kLoop - 2);
+        if (const auto& l = loopDragging() && dragged ? newLoop : looping; l.valid()) {
+            const float a = xOf(l.start), b = xOf(l.end);
+            g.setColour(l.on ? look::sing : look::dim);
+            g.fillRect(a, 1.0f, jmax(2.0f, b - a), float(kLoop) - 2);
+            if (l.on) {
+                g.setColour(look::sing.withAlpha(0.5f));
+                for (float x : {a, b}) g.fillRect(x, float(kLoop), 1.0f, float(getHeight()));
+            }
+        }
         int every = 1;
         while (every * bar * view.beatWidth < 34) every *= 2;
         g.setFont(FontOptions(12.0f));
         for (auto i = int64(from / bar) / every * every; double(i) * bar <= to; i += every) {
             const float x = xOf(double(i) * bar);
-            g.setColour(look::line); g.fillRect(x, 0.0f, 1.0f, float(kRuler));
-            g.setColour(look::text); g.drawText(String(i + 1), Rectangle<float>(x + 11, 0, 40, float(kRuler)), Justification::centredLeft);
+            g.setColour(look::line); g.fillRect(x, float(kLoop), 1.0f, float(kRuler));
+            g.setColour(look::text); g.drawText(String(i + 1), Rectangle<float>(x + 11, float(kLoop), 40, float(kRuler)), Justification::centredLeft);
         }
         Path flag;
         const float m = xOf(view.marker);
-        flag.addTriangle(m, float(kRuler) - 12, m + 9, float(kRuler) - 6, m, float(kRuler));
+        flag.addTriangle(m, float(kTop) - 12, m + 9, float(kTop) - 6, m, float(kTop));
         g.setColour(look::sing); g.fillPath(flag);
         g.setColour(playing ? Colours::white : look::dim);
         g.fillRect(xOf(playPpq), 0.0f, 1.5f, float(getHeight()));
@@ -662,7 +747,7 @@ void PianoRoll::paint(Graphics& g) {
     // Keyboard.
     {
         Graphics::ScopedSaveState clip(g);
-        g.reduceClipRegion(0, kRuler, kKeys, area.getHeight());
+        g.reduceClipRegion(0, kTop, kKeys, area.getHeight());
         g.setFont(FontOptions(jlimit(8.0f, 12.0f, view.rowHeight * 0.75f)));
         for (int p = lo; p <= hi; ++p) {
             const Rectangle<float> key(0, yOf(p), float(kKeys), view.rowHeight);
@@ -672,6 +757,6 @@ void PianoRoll::paint(Graphics& g) {
         }
     }
     g.setColour(look::back);
-    g.fillRect(0, 0, kKeys, kRuler);
+    g.fillRect(0, 0, kKeys, kTop);
     if (hasKeyboardFocus(false)) { g.setColour(look::dim); g.drawRect(getLocalBounds()); }
 }

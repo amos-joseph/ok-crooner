@@ -19,16 +19,21 @@ public:
         double marker = 0;          // where Preview and Paste start
         bool draw = false, follow = true, sound = true, placed = false;
     };
-    static constexpr int kKeys = 56, kRuler = 24, kBar = 12;
+    static constexpr int kKeys = 56, kLoop = 12, kRuler = 24, kTop = kLoop + kRuler, kBar = 12;
 
     PianoRoll(NoteModel&, View&, const rv::Lexicon&);
 
     std::function<void(const rv::Note&)> onAudition;
     std::function<void(const juce::String&)> onMessage; // something the user should know
+    std::function<void(const rv::Loop&)> onLoopChange; // the user changed it; not called in mid-drag
     double bpm = 120;                       // for the timing of pasted speech
     std::function<void()> onViewChange;     // marker or draw mode changed
 
     void setTransport(double ppq, bool playing, int beatsPerBar, int beatUnit);
+    const rv::Loop& loop() const { return looping; }
+    void setLoop(const rv::Loop&);          // shows it; does not call onLoopChange
+    void toggleLoop();                      // with no loop yet, makes one from the selection or at the marker
+    void loopSelection();
     void refresh();                         // picks up edits made elsewhere, such as undo
     void editLyric(uint64_t id);            // opens the box over the note
     void editLyric();                       // the first selected note
@@ -59,7 +64,7 @@ public:
     void deleteBars(int);
 
     float xOf(double beat) const { return float(kKeys + (beat - view.left) * view.beatWidth); }
-    float yOf(int pitch) const { return float(kRuler) + (view.top - float(pitch)) * view.rowHeight; }
+    float yOf(int pitch) const { return float(kTop) + (view.top - float(pitch)) * view.rowHeight; }
     double beatAt(float x) const { return view.left + double(x - float(kKeys)) / view.beatWidth; }
     int pitchAt(float y) const;
 
@@ -76,11 +81,16 @@ public:
     void focusLost(FocusChangeType) override { repaint(); }
 
 private:
-    enum class Drag { none, move, left, right, create, marquee, ruler, keys };
+    enum class Drag { none, move, left, right, create, marquee, ruler, keys, loopNew, loopStart, loopEnd, loopMove };
     struct Hit { const rv::Note* note = nullptr; Drag part = Drag::none; };
     Hit hitTest(juce::Point<float>) const;
     juce::Rectangle<float> boundsOf(const rv::Note&) const;
     juce::Rectangle<int> gridArea() const;
+    Drag loopPartAt(float x) const;
+    bool loopDragging() const { return drag >= Drag::loopNew; }
+    void dragLoop(juce::Point<float>, bool free);
+    void changeLoop(const rv::Loop&);
+    rv::Loop around(const std::vector<rv::Note>&) const; // rounded outward to the grid
     void updateDrag(juce::Point<float>, juce::ModifierKeys);
     void cancelDrag();
     void showMenu();
@@ -128,6 +138,7 @@ private:
     std::set<uint64_t> marqueeBase;
     juce::Rectangle<float> marquee;
 
+    rv::Loop looping, newLoop;              // newLoop: as it will be when the mouse is released
     double playPpq = 0;
     bool playing = false, wanderedOff = false; // the user scrolled away from the playhead
     int num = 4, den = 4;

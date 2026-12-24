@@ -41,7 +41,9 @@ public:
     void audition(const rv::Note&);         // message thread; plays one note if the song is stopped
     std::atomic<bool> preview{false};       // plays without the host transport, from `marker`; ends itself
     std::atomic<double> marker{0};
-    std::atomic<double> shownPpq{0};        // for the editor
+    rv::Loop loop() const { const juce::ScopedLock sl(stateLock); return looping; } // saved with the project
+    void setLoop(const rv::Loop&);          // message thread; heard within 50 ms
+    std::atomic<double> shownPpq{0};        // for the editor: the place being sung, which is not the host's while looping
     std::atomic<double> bpmNow{120};
     std::atomic<int> beatsPerBar{4}, beatUnit{4};
     std::atomic<int> editorWidth{1000}, editorHeight{680}; // saved with the project
@@ -72,9 +74,11 @@ private:
     juce::CriticalSection stateLock;        // never taken by the audio thread
     juce::String preset{"Default"};         // empty if the project did not say
     juce::ValueTree saved{NoteModel::kNotes};
+    rv::Loop looping;
     bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
     bool edited = false, adopting = false;  // message thread
-    double previewPpq = 0, previewFrom = 0; // audio thread
+    double previewPpq = 0, previewFrom = 0; // audio thread; runs on past the end of the loop, as a host does
+    rv::Loop previewLoop;                   // audio thread
     bool previewing = false;                // audio thread
     float gain = 1;
 };

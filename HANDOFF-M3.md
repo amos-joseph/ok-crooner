@@ -102,7 +102,7 @@ Already in the engine and tested: `+` and `-` lyrics, leftover syllables, overla
 - `compileScore` skips notes with zero length and drops the earlier of two notes with the same start. `NoteModel` prevents both, and `PianoRoll::refresh` relies on one event per note.
 - Speak words stretch to at most twice their natural length, then go silent.
 - Ableton calls MIDI 60 "C3". The CLI's score files call it "C4". Label the piano roll Ableton's way.
-- If playback or a loop starts exactly on a note, the consonants before the beat are cut. This is accepted for version 1 and documented.
+- If playback or the host's loop starts exactly on a note, the consonants before the beat are cut. This is accepted for version 1 and documented. The plugin's own loop keeps them; see `HANDOFF-M4.md`.
 - Notes are in quarter notes. The test tunes start at beat 0, so bar 1.
 
 ## Voice: known weak spots
