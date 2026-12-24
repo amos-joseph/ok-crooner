@@ -1,5 +1,6 @@
 // retrovox-cli: render a score or a sentence to a WAV file.
 #include "../engine/synth.h"
+#include "../engine/voice.h"
 #include "../third_party/nlohmann/json.hpp"
 #include <cctype>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <map>
 
 using namespace rv;
 using nlohmann::json;
@@ -37,6 +39,10 @@ int main(int argc, char** argv) try {
     int rate = 44100, pitch = 43;
     double bpm = 120;
     bool clean = false, dump = false;
+    Controls controls;
+    const std::map<std::string, float Controls::*> knobs = {{"--size", &Controls::size}, {"--gender", &Controls::gender},
+        {"--brightness", &Controls::brightness}, {"--breath", &Controls::breath}, {"--consonants", &Controls::consonants},
+        {"--intonation", &Controls::intonation}, {"--vibrato", &Controls::vibrato}, {"--glide", &Controls::glideMs}};
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string { if (++i >= argc) throw std::runtime_error(a + " needs a value"); return argv[i]; };
@@ -47,6 +53,7 @@ int main(int argc, char** argv) try {
         else if (a == "--rate") rate = std::stoi(next());
         else if (a == "--pitch") pitch = std::stoi(next());
         else if (a == "--clean") clean = true;
+        else if (auto k = knobs.find(a); k != knobs.end()) controls.*(k->second) = std::stof(next());
         else if (a == "--segments") dump = true;
         else if (a == "--phonemes") phonemes = next();
         else throw std::runtime_error("unknown option " + a);
@@ -54,6 +61,8 @@ int main(int argc, char** argv) try {
     if ((score.empty() && say.empty() && phonemes.empty()) || (out.empty() && phonemes.empty())) {
         std::cerr << "usage: retrovox-cli (--score file.json | --say \"text\" [--pitch 43]) --out file.wav\n"
                      "                    [--rate 44100] [--clean] [--segments] [--dict cmudict.dict]\n"
+                     "                    [--size, --gender, --brightness, --consonants -1..1] [--breath 0..1]\n"
+                     "                    [--intonation 0..3] [--vibrato cents] [--glide ms]\n"
                      "       retrovox-cli --phonemes \"text\"\n";
         return 2;
     }
@@ -61,7 +70,7 @@ int main(int argc, char** argv) try {
     if (!lex.loadFile(dict)) throw std::runtime_error("cannot load dictionary " + dict);
     if (!phonemes.empty()) { std::cout << toString(syllabify(lex.pronounce(phonemes))) << "\n"; return 0; }
 
-    VoiceParams v;
+    VoiceParams v = shape(controls);
     std::vector<Note> notes;
     if (!say.empty()) notes = layoutSpeech(say, lex, bpm, pitch);
     else {

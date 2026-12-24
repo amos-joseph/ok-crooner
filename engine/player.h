@@ -2,6 +2,7 @@
 // process() never allocates, locks or blocks.
 #pragma once
 #include "synth.h"
+#include "voice.h"
 #include <atomic>
 #include <memory>
 
@@ -32,6 +33,7 @@ private:
         int64_t outCount = 0;    // output samples produced so far
         double ppq = 0;          // expected position of the next output sample
         float last = 0;          // previous core sample, for linear interpolation
+        VoiceParams voice;       // follows the settings smoothly
         float gain = 0, gainStep = 0;
         std::vector<float> ring; // 22,050 Hz signal
     };

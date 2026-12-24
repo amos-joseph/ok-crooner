@@ -12,7 +12,23 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeParams() {
     AudioProcessorValueTreeState::ParameterLayout p;
     p.add(std::make_unique<AudioParameterChoice>(ParameterID{"voice", 1}, "Voice", StringArray{"Vintage", "Clean"}, 0));
     p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gain", 1}, "Output", NormalisableRange<float>(-40.0f, 6.0f, 0.1f), 0.0f,
-                                                AudioParameterFloatAttributes().withLabel("dB")));
+                                                AudioParameterFloatAttributes().withLabel("dB").withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
+    // Added in version 0.5.0. The neutral values must leave the voice as it was, because older projects do not contain them.
+    auto add = [&](const char* id, const char* name, float lo, float hi, float step, float neutral, std::function<String(float)> show) {
+        p.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 2}, name, NormalisableRange<float>(lo, hi, step), neutral,
+                                                    AudioParameterFloatAttributes().withStringFromValueFunction([show](float v, int) { return show(v); })
+                                                        .withValueFromStringFunction([](const String& s) { return s.trim().startsWithIgnoreCase("w") ? 100.0f : s.getFloatValue(); })));
+    };
+    auto plain = [](float v) { return (v > 0 ? "+" : "") + String(roundToInt(v)); };
+    auto unit = [](const char* u) { return [u](float v) { return String(roundToInt(v)) + u; }; };
+    add("size", "Size", -100, 100, 1, 0, plain);
+    add("gender", "Gender", -100, 100, 1, 0, plain);
+    add("brightness", "Brightness", -100, 100, 1, 0, plain);
+    add("breath", "Breath", 0, 100, 1, 0, [](float v) { return v >= 99.5f ? String("Whisper") : String(roundToInt(v)) + " %"; });
+    add("consonants", "Consonants", -100, 100, 1, 0, plain);
+    add("intonation", "Intonation", 0, 300, 1, 100, unit(" %"));
+    add("vibrato", "Vibrato", 0, 200, 1, 0, unit(" ct"));
+    add("glide", "Glide", 0, 500, 1, 0, unit(" ms"));
     return p;
 }
 
@@ -20,9 +36,27 @@ RetroVoxProcessor::RetroVoxProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       params(*this, nullptr, "RetroVox", makeParams()), // names the saved state: never change it
       voiceParam(params.getRawParameterValue("voice")),
-      gainParam(params.getRawParameterValue("gain")) {
+      gainParam(params.getRawParameterValue("gain")),
+      sizeParam(params.getRawParameterValue("size")), genderParam(params.getRawParameterValue("gender")),
+      brightnessParam(params.getRawParameterValue("brightness")), breathParam(params.getRawParameterValue("breath")),
+      consonantsParam(params.getRawParameterValue("consonants")), intonationParam(params.getRawParameterValue("intonation")),
+      vibratoParam(params.getRawParameterValue("vibrato")), glideParam(params.getRawParameterValue("glide")) {
     notes.onChange = [this] { if (!adopting) edited = true; };
     startTimerHz(20);
+}
+
+rv::Controls RetroVoxProcessor::controls() const {
+    rv::Controls c;
+    c.vintage = voiceParam->load() < 0.5f;
+    c.size = sizeParam->load() / 100;
+    c.gender = genderParam->load() / 100;
+    c.brightness = brightnessParam->load() / 100;
+    c.breath = breathParam->load() / 100;
+    c.consonants = consonantsParam->load() / 100;
+    c.intonation = intonationParam->load() / 100;
+    c.vibrato = vibratoParam->load();
+    c.glideMs = glideParam->load();
+    return c;
 }
 
 void RetroVoxProcessor::publish(const std::vector<rv::Note>& ns) {
@@ -120,8 +154,7 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         if (previewPpq > songEnd.load() + 0.5) preview = previewing = false;
     } else previewing = false;
 
-    rv::VoiceParams v;
-    v.vintage = voiceParam->load() < 0.5f;
+    const rv::VoiceParams v = rv::shape(controls());
     const float target = juce::Decibels::decibelsToGain(gainParam->load());
     const rv::CompiledScore* score = scores.acquire();
     const int total = buffer.getNumSamples(), chunk = int(mono.size());
@@ -150,6 +183,7 @@ void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
     state.setProperty("version", kStateVersion, nullptr);
     state.setProperty("width", editorWidth.load(), nullptr);
     state.setProperty("height", editorHeight.load(), nullptr);
+    state.setProperty("knobs", showKnobs.load(), nullptr);
     {
         const juce::ScopedLock sl(stateLock);
         state.appendChild(saved.createCopy(), nullptr);
@@ -172,6 +206,11 @@ void RetroVoxProcessor::setStateInformation(const void* data, int size) {
     }
     editorWidth = int(state.getProperty("width", editorWidth.load())); // the editor limits these
     editorHeight = int(state.getProperty("height", editorHeight.load()));
+    showKnobs = bool(state.getProperty("knobs", true));
+    // A setting that an older version did not save must become neutral, not keep whatever it is now.
+    for (auto* p : getParameters())
+        if (auto* q = dynamic_cast<juce::RangedAudioParameter*>(p); q && !state.getChildWithProperty("id", q->getParameterID()).isValid())
+            state.appendChild(juce::ValueTree("PARAM", {{"id", q->getParameterID()}, {"value", q->convertFrom0to1(q->getDefaultValue())}}), nullptr);
     params.replaceState(state);
     const auto ns = NoteModel::toNotes(tree);
     {

@@ -93,13 +93,14 @@ float notePitch(const CompiledScore& cs, int i, double t, double ppq, double spq
     float st = e.pitch;
     const double since = t - e.start * spq;
     if (e.mode == NoteMode::Sing) {
-        if (e.glide > 0 && i > 0 && cs.events[size_t(i) - 1].mode == NoteMode::Sing) {
+        const float glide = e.glide + v.glide, vibrato = e.vibDepth + v.vibrato;
+        if (glide > 0 && i > 0 && cs.events[size_t(i) - 1].mode == NoteMode::Sing) {
             const float from = cs.events[size_t(i) - 1].pitch;
-            st = from + (e.pitch - from) * ease(float(since / e.glide));
+            st = from + (e.pitch - from) * ease(float(since / glide));
         }
-        if (e.vibDepth > 0) {
+        if (vibrato > 0) {
             const float in = ease(float((since - 0.15) / 0.25));
-            st += e.vibDepth * 0.01f * in * float(std::sin(2 * 3.14159265358979 * e.vibRate * since));
+            st += vibrato * 0.01f * in * float(std::sin(2 * 3.14159265358979 * e.vibRate * since));
         }
         return st;
     }

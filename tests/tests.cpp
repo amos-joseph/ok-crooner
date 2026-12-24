@@ -1,5 +1,6 @@
 // Engine tests. Each group runs as its own ctest entry so that they can run in parallel.
 #include "audition.h"
+#include "voice.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -287,6 +288,83 @@ static void audition() {
     CHECK(gAllocs == 0, "%d allocations on the audio thread", gAllocs);
 }
 
+static void controls() {
+    // Neutral knobs must leave songs made before there were knobs exactly as they were.
+    const VoiceParams plain, neutral = shape({});
+    const auto cs = tune();
+    CHECK(play(cs, 48000, 128, 0, 9, plain) == play(cs, 48000, 128, 0, 9, neutral), "neutral controls change the sound");
+    CHECK(neutral.formantShift == 1 && neutral.gender == 0 && neutral.breath == 0 && neutral.whisper == 0 && neutral.voiceGain == 1 && neutral.tiltHz == plain.tiltHz &&
+          neutral.openQuotient == plain.openQuotient && neutral.buzz == 0 && neutral.consonants == 1 && neutral.intonation == 1 && neutral.vibrato == 0 && neutral.glide == 0, "neutral");
+
+    // Every end of every control, alone and all together: finite, no clipping, in tune, silent at the ends.
+    struct Knob { const char* name; float Controls::*at; float lo, hi; };
+    const Knob knobs[] = {{"size", &Controls::size, -1, 1}, {"gender", &Controls::gender, -1, 1}, {"brightness", &Controls::brightness, -1, 1},
+        {"breath", &Controls::breath, 0, 1}, {"consonants", &Controls::consonants, -1, 1}, {"intonation", &Controls::intonation, 0, 3},
+        {"vibrato", &Controls::vibrato, 0, 200}, {"glide", &Controls::glideMs, 0, 500}};
+    std::vector<std::pair<std::string, Controls>> all;
+    for (auto& k : knobs) for (float x : {k.lo, k.hi}) { Controls c; c.*k.at = x; all.push_back({std::string(k.name) + " " + std::to_string(x), c}); }
+    for (int m = 0; m < 32; ++m) { Controls c; for (int k = 0; k < 5; ++k) c.*knobs[k].at = m >> k & 1 ? knobs[k].hi : knobs[k].lo; c.vibrato = 200; c.glideMs = 500; all.push_back({"mix " + std::to_string(m), c}); }
+    const auto speech = compileScore(layoutSpeech("Judge the strange church, sister?", lex(), 120, 43), lex());
+    for (auto& [name, c0] : all) for (bool vintage : {true, false}) {
+        auto c = c0; c.vintage = vintage;
+        const auto v = shape(c);
+        for (auto* score : {&cs, &speech}) {
+            const auto x = renderScore(*score, 120, v, 44100);
+            float peak = 0; bool finite = true;
+            for (float s : x) { finite &= std::isfinite(s); peak = std::max(peak, std::abs(s)); }
+            CHECK(finite && peak > 0.08f && peak < 0.985f, "%s: peak %.3f", name.c_str(), double(peak));
+            CHECK(std::abs(x.back()) < 1e-3f, "%s does not end in silence", name.c_str());
+        }
+        if (c.vibrato > 0 || c.glideMs > 0 || c.breath > 0) continue;
+        Note n = note(0, 2, 50, "x"); n.phonemeOverride = parsePhonemes("AA1");
+        const double cents = 1200 * std::log2(measureHz(renderScore(compileScore({n}, lex()), 120, v, 44100, 0.1), 44100, 0.35, 0.85, hz(50)) / hz(50));
+        CHECK(std::abs(cents) < 3, "%s: %.2f cents", name.c_str(), cents);
+    }
+
+    // Full breath has no pitch left: nothing repeats from one period to the next.
+    auto periodic = [&](float breath) {
+        Controls c; c.breath = breath;
+        Note n = note(0, 2, 50, "x"); n.phonemeOverride = parsePhonemes("AA1");
+        const auto x = renderScore(compileScore({n}, lex()), 120, shape(c), 44100, 0.1);
+        const int lag = int(std::lround(44100 / hz(50)));
+        double s = 0, e = 0;
+        for (size_t i = 13000; i < 35000; ++i) { s += double(x[i]) * x[i + size_t(lag)]; e += double(x[i]) * x[i]; }
+        return s / e;
+    };
+    CHECK(periodic(0) > 0.95 && periodic(0.6f) > 0.6 && std::abs(periodic(1)) < 0.2, "periodic: %.2f, breathy %.2f, whisper %.2f", periodic(0), periodic(0.6f), periodic(1));
+
+    // Vibrato and glide add to what the notes have.
+    auto two = compileScore({note(0, 2, 48, "la"), note(2, 2, 60, "la")}, lex());
+    VoiceParams g; g.glide = 0.2f;
+    auto pitchAt = [&](const CompiledScore& s, double q, const VoiceParams& v) { return 69 + 12 * std::log2(double(evalFrame(s, q, 120, v).f0) / 440); };
+    CHECK(std::abs(pitchAt(two, 2.2, g) - 54) < 0.1 && std::abs(pitchAt(two, 2.2, {}) - 60) < 0.01, "glide: %.2f", pitchAt(two, 2.2, g));
+    two.events[1].glide = 0.2f;
+    CHECK(std::abs(pitchAt(two, 2.4, g) - 54) < 0.1, "glides add: %.2f", pitchAt(two, 2.4, g));
+    auto widest = [&](float own, float all2) { auto s = compileScore({note(0, 4, 48, "la")}, lex()); s.events[0].vibDepth = own; VoiceParams v; v.vibrato = all2; double m = 0; for (double q = 1; q < 3; q += 0.005) m = std::max(m, pitchAt(s, q, v) - 48); return m * 100; };
+    CHECK(std::abs(widest(30, 50) - 80) < 1 && std::abs(widest(0, 50) - 50) < 1, "vibrato: %.1f", widest(30, 50));
+
+    // Controls that jump while a note is held must not click, whatever the block size.
+    const auto held = compileScore({note(0, 16, 48, "la")}, lex());
+    for (auto& k : knobs) for (int block : {64, 2048}) {
+        auto run = [&](bool move) {
+            Player p; p.prepare(48000);
+            std::vector<float> x(size_t(block) * size_t(96000 / block));
+            for (size_t i = 0, b = 0; i < x.size(); i += size_t(block), ++b) {
+                Controls c; c.*k.at = move && i / 12000 % 2 ? k.hi : k.lo;
+                p.process(&held, {1 + double(i) / 24000, 120, true}, shape(c), x.data() + i, block);
+            }
+            return x;
+        };
+        Controls hi; hi.*k.at = k.hi;
+        const float still = std::max(maxStep(run(false)), maxStep(play(held, 48000, 512, 1, 4, shape(hi))));
+        const float moving = maxStep(run(true));
+        // Steps also vary with where samples fall on the glottal pulse, so compare the peak as well.
+        auto peakOf = [](const std::vector<float>& x) { float m = 0; for (float s : x) m = std::max(m, std::abs(s)); return m; };
+        CHECK(peakOf(run(true)) < 1.3f * std::max({peakOf(run(false)), peakOf(play(held, 48000, 512, 1, 4, shape(hi))), peakOf(play(held, 48000, 512, 1, 4, shape({})))}), "%s swells", k.name);
+        CHECK(moving < still * 1.6f + 0.01f, "%s clicks: step %.3f, normal %.3f", k.name, double(moving), double(still));
+    }
+}
+
 static void determinism() {
     const auto cs = compileScore(layoutSpeech("She sells sea shells. Is this the same?", lex(), 120, 43), lex());
     for (bool vintage : {true, false}) {
@@ -313,7 +391,7 @@ static void robustness() {
 
 int main(int argc, char** argv) {
     const std::map<std::string, std::function<void()>> groups = {{"lexicon", lexicon}, {"syllables", syllables}, {"timing", timing},
-        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"audition", audition}, {"determinism", determinism}, {"robustness", robustness}};
+        {"pitch", pitch}, {"phonemes", phonemes}, {"ringing", ringing}, {"stream", stream}, {"realtime", realtime}, {"audition", audition}, {"controls", controls}, {"determinism", determinism}, {"robustness", robustness}};
     for (auto& [name, fn] : groups) if (argc < 2 || name == argv[1]) { fn(); std::printf("%s: %s\n", name.c_str(), fails ? "FAILED" : "ok"); }
     return fails ? 1 : 0;
 }

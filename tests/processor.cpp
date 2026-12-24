@@ -49,6 +49,37 @@ int main() {
     q.setStateInformation(state.getData(), int(state.getSize()));
     check(q.editorWidth == 1234 && q.editorHeight == 567, "the window size is saved");
     check(q.notes.count() == 1 && q.notes.notes()[0].lyric.empty(), "a note without a word is saved as one");
+
+    // The voice knobs: heard, saved, and neutral when a project from before them is opened.
+    auto sing = [&](RetroVoxProcessor& r) {
+        r.setPlayHead(&head); r.setPlayConfigDetails(0, 2, 48000, 480); r.prepareToPlay(48000, 480);
+        std::vector<float> x; head.playing = true;
+        for (int i = 0; i < 120; ++i) { head.ppq = 7.4 + i * 0.02; r.processBlock(b, m); x.insert(x.end(), b.getReadPointer(0), b.getReadPointer(0) + 480); }
+        head.playing = false; r.setPlayHead(nullptr); return x;
+    };
+    auto turn = [](RetroVoxProcessor& r, const char* id, float v) { auto* a = r.params.getParameter(id); a->setValueNotifyingHost(a->convertTo0to1(v)); };
+    const auto before = sing(q);
+    auto old = juce::AudioProcessor::getXmlFromBinary(state.getData(), int(state.getSize()));
+    for (const char* id : {"size", "gender", "brightness", "breath", "consonants", "intonation", "vibrato", "glide"}) old->removeChildElement(old->getChildByAttribute("id", id), true);
+    juce::MemoryBlock oldState; juce::AudioProcessor::copyXmlToBinary(*old, oldState);
+    for (auto [id, v] : std::initializer_list<std::pair<const char*, float>>{{"size", 60}, {"gender", 100}, {"brightness", -80}, {"breath", 100}, {"consonants", 100}, {"vibrato", 150}}) {
+        RetroVoxProcessor r; r.setStateInformation(state.getData(), int(state.getSize()));
+        turn(r, id, v);
+        const auto changed = sing(r);
+        check(changed != before, juce::String(id) + " changes the sound");
+        r.showKnobs = false;
+        juce::MemoryBlock kept; r.getStateInformation(kept);
+        RetroVoxProcessor s; s.setStateInformation(kept.getData(), int(kept.getSize()));
+        check(sing(s) == changed && !s.showKnobs, "and is saved, with the row hidden");
+        r.setStateInformation(oldState.getData(), int(oldState.getSize()));
+        check(sing(r) == before && r.showKnobs, "and an older project opened afterwards sounds as it did");
+    }
+    check(p.params.getParameter("breath")->getText(1, 0) == "Whisper" && p.params.getParameter("gender")->getText(0.75f, 0) == "+50", "knobs show readable values");
+    check(p.params.getParameter("breath")->getValueForText("Whisper") > 0.99f, "Whisper can be typed");
+    for (const char* id : {"size", "breath", "intonation", "vibrato", "glide", "gain"}) {
+        auto* a = p.params.getParameter(id);
+        check(std::abs(a->getValueForText(a->getText(0.75f, 0)) - 0.75f) < 0.01f, juce::String(id) + " accepts typed values as shown");
+    }
     std::cout << (fails ? "FAILED" : "all passed") << std::endl;
     return fails ? 1 : 0;
 }

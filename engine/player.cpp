@@ -5,7 +5,8 @@
 namespace rv {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kFade = 0.004; // seconds
+constexpr double kFade = 0.004;  // seconds
+constexpr double kFollow = 0.012; // seconds; how quickly the voice follows a moving control
 }
 
 void Player::prepare(double hostRate) {
@@ -30,6 +31,7 @@ void Player::reset() { for (auto& r : runs_) r.active = false; }
 void Player::start(Run& r, const Transport& t, const VoiceParams& v) {
     r.active = true;
     r.vintage = v.vintage;
+    r.voice = v;
     r.fs = v.vintage ? kVintageRate : kCleanRate;
     r.block = v.vintage ? 32 : 64;
     r.anchor = t.ppq * 60.0 / t.bpm;
@@ -54,6 +56,7 @@ void Player::render(Run& r, const CompiledScore* score, double ppq, double bpm, 
     const int up = r.vintage ? 2 : 1;
     const int64_t blockStart = r.outCount;
     const double base = r.anchor * kCleanRate - double(r.firstCore) * up; // ring position of output sample 0
+    const float follow = float(1 - std::exp(-r.block / r.fs / kFollow));
     float buf[64];
     for (int i = 0; i < n; ++i) {
         const double pos = base + double(r.outCount) * ratio;
@@ -61,8 +64,9 @@ void Player::render(Run& r, const CompiledScore* score, double ppq, double bpm, 
         while ((r.coreMade - 1) * up <= c + kHalf) { // the last sample waits for its successor when interpolating
             // Song position at the end of this control block, measured from the start of the host block.
             const double sec = double(r.firstCore + r.coreMade + r.block) / r.fs - r.anchor - double(blockStart) / rate_;
-            const Frame f = evalFrame(score ? *score : empty, ppq + (sec + kFrameLead) * qps, bpm, v);
-            r.core.render(f, v, buf, r.block);
+            approach(r.voice, v, follow);
+            const Frame f = evalFrame(score ? *score : empty, ppq + (sec + kFrameLead) * qps, bpm, r.voice);
+            r.core.render(f, r.voice, buf, r.block);
             for (int k = 0; k < r.block; ++k) {
                 const int64_t at = (r.coreMade + k) * up;
                 if (up == 2) r.ring[size_t((at - 1) & (kRing - 1))] = 0.5f * (r.last + buf[k]); // the vintage converter

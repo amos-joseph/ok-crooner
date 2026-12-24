@@ -6,6 +6,7 @@
 namespace rv {
 namespace {
 constexpr float kVoiceGain = 0.40f;
+constexpr float kWhisperLevel = 0.9f;
 constexpr float kPi = 3.14159265358979f;
 
 const float* decimator() { // low-pass for the 8x oversampled glottal source
@@ -84,24 +85,32 @@ void KlattCore::update(const Frame& f, const VoiceParams& v) {
     const auto& p = f.p;
     const float top = 0.46f * fs_, sh = v.formantShift;
     auto lim = [&](float x) { return std::clamp(x, 60.0f, top); };
+    // Upper formants that are pushed out of range flatten out. Otherwise they would pile up at the top and whistle.
+    auto wide = [&](float x) { return 4 * std::max(0.0f, x - 0.38f * fs_); };
     // Keep F1 at or above the fundamental so that high notes stay full.
-    const float f1 = std::max(p[pF1] * sh, f.f0 * 1.03f);
-    const float f2 = std::max(p[pF2] * sh, f1 + 150);
-    const float b1 = std::max(p[pB1], 0.22f * f.f0);
+    // Women's formants are higher by an amount that depends on the vowel: open vowels move F1 most, front vowels F2.
+    const float gen = v.gender * (v.gender < 0 ? 0.75f : 1.0f), voiced = 1 - v.whisper;
+    const float g1 = 1 + gen * (0.06f + 0.14f * std::clamp((p[pF1] - 300) / 400, 0.0f, 1.0f));
+    const float g2 = 1 + gen * (0.11f + 0.08f * std::clamp((p[pF2] - 900) / 1100, 0.0f, 1.0f));
+    const float g34 = 1 + gen * 0.15f, noiseSh = std::sqrt(sh) * (1 + gen * 0.08f);
+    const float f1 = std::max(p[pF1] * sh * g1, f.f0 * 1.03f * voiced);
+    const float f2 = std::max(p[pF2] * sh * g2, f1 + 150);
+    const float b1 = std::max(p[pB1], 0.22f * f.f0 * voiced);
     r1_.set(lim(f1), b1, fs_);
     // When a harmonic lands on F1 a sung note would jump out. Measure that gain and even it out.
     const float h = std::max(1.0f, std::round(f1 / f.f0)), th = 2 * kPi * std::min(h * f.f0, top) / fs_;
     const float re = 1 - r1_.b * std::cos(th) - r1_.c * std::cos(2 * th), im = r1_.b * std::sin(th) + r1_.c * std::sin(2 * th);
-    const float g1 = r1_.a / std::sqrt(re * re + im * im) * (1 + f.f0 / 400);
-    level_ = 1 / (1 + 0.16f * std::max(0.0f, g1 - 2.0f));
-    r2_.set(lim(f2), p[pB2], fs_);
-    r3_.set(lim(std::max(p[pF3] * sh, f2 + 150)), p[pB3], fs_);
-    r4_.set(lim(p[pF4] * sh), p[pB4], fs_);
-    nasalPole_.set(kNasalPole, 100, fs_);
-    nasalZero_.set(p[pFNZ], 100, fs_);
-    fr1_.setNoise(lim(p[pFR1]), p[pBR1], fs_);
-    fr2_.setNoise(lim(p[pFR2]), p[pBR2], fs_);
-    fr3_.setNoise(lim(p[pFR3]), p[pBR3], fs_);
+    const float peak = r1_.a / std::sqrt(re * re + im * im) * (1 + f.f0 / 400);
+    level_ = 1 / (1 + 0.16f * std::max(0.0f, peak - 2.0f) * voiced);
+    const float f3 = std::max(p[pF3] * sh * g34, f2 + 150), f4 = p[pF4] * sh * g34;
+    r2_.set(lim(f2), p[pB2] + wide(f2), fs_);
+    r3_.set(lim(f3), p[pB3] + wide(f3), fs_);
+    r4_.set(lim(f4), p[pB4] + wide(f4), fs_);
+    nasalPole_.set(kNasalPole * sh, 100, fs_);
+    nasalZero_.set(p[pFNZ] * sh, 100, fs_);
+    fr1_.setNoise(lim(p[pFR1] * noiseSh), p[pBR1], fs_);
+    fr2_.setNoise(lim(p[pFR2] * noiseSh), p[pBR2], fs_);
+    fr3_.setNoise(lim(p[pFR3] * noiseSh), p[pBR3], fs_);
     topF_ = p[pFR3] < top ? 1.0f : 0.0f;
 }
 
@@ -109,6 +118,7 @@ void KlattCore::render(const Frame& to, const VoiceParams& v, float* out, int n)
     if (first_) { prev_ = to; first_ = false; }
     // Voicing that starts from silence begins just before a glottal closure, so it speaks on time.
     if (prev_.p[pAV] <= 0 && to.p[pAV] > 0) phase_ = 0.55 * double(v.openQuotient);
+    const float voiced = 1 - v.whisper;
     constexpr int kSub = 8; // filter coefficients are refreshed this often
     const float tiltA = 1 - std::exp(-2 * kPi * std::min(v.tiltHz, 0.45f * fs_) / fs_);
     const float dcR = 1 - 2 * kPi * 25 / fs_;
@@ -128,11 +138,11 @@ void KlattCore::render(const Frame& to, const VoiceParams& v, float* out, int n)
             float open;
             const float s = source(std::min(f.f0, 0.2f * fs_), v.openQuotient, open);
             const float n1 = noise(), n2 = noise();
-            const float av = amp(pAV);
+            const float full = amp(pAV), av = full * voiced;
             const float mod = av > 0.05f ? 0.4f + 0.6f * open : 1.0f; // voiced noise pulses with the voice
             tiltY_ += tiltA * (s - tiltY_);
-            const float asp = (amp(pASP) + v.breath * 0.25f * av) * n1 * mod * 0.16f;
-            float x = tiltY_ * av + asp;
+            const float asp = (amp(pASP) + v.breath * 0.25f * av + v.whisper * kWhisperLevel * full) * n1 * mod * 0.16f;
+            float x = (tiltY_ + v.buzz * (s - tiltY_)) * av * v.voiceGain + asp;
             x = nasalZero_.tick(nasalPole_.tick(x));
             x = r4_.tick(r3_.tick(r2_.tick(r1_.tick(x))));
             const float fn = n2 * mod;

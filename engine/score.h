@@ -26,11 +26,17 @@ struct Note {
 
 struct VoiceParams {
     float formantShift = 1.0f;
-    float breath = 0.0f;       // extra aspiration while voiced, 0..1
+    float gender = 0.0f;       // -1 masculine .. 1 feminine: moves each formant by a different amount
+    float breath = 0.0f;       // extra aspiration while voiced
+    float whisper = 0.0f;      // 0..1: replaces the voice with breath noise
+    float voiceGain = 1.0f;    // level of the voice itself, without breath
     float tiltHz = 1900.0f;    // source low-pass; lower = darker
     float openQuotient = 0.70f;
+    float buzz = 0.0f;         // puts back what tiltHz removes, and more above 1
     float intonation = 1.0f;   // Speak mode melody: 0 = monotone
     float consonants = 1.0f;   // consonant length
+    float vibrato = 0.0f;      // cents, added to each sung note's own
+    float glide = 0.0f;        // seconds, added to each sung note's own
     float outputGain = 1.0f;
     bool vintage = true;       // 11,025 Hz core with linear interpolation; false = 22,050 Hz
 };

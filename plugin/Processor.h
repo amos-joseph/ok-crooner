@@ -2,6 +2,7 @@
 #include "NoteModel.h"
 #include "PianoRoll.h"
 #include "audition.h"
+#include "voice.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
 // The dictionary is read-only and large, so all instances in a project share one copy.
@@ -39,7 +40,8 @@ public:
     std::atomic<double> shownPpq{0};        // for the editor
     std::atomic<double> bpmNow{120};
     std::atomic<int> beatsPerBar{4}, beatUnit{4};
-    std::atomic<int> editorWidth{1000}, editorHeight{600}; // saved with the project
+    std::atomic<int> editorWidth{1000}, editorHeight{680}; // saved with the project
+    std::atomic<bool> showKnobs{true};      // saved with the project
     PianoRoll::View view;                   // message thread; keeps the view while the window is closed
     std::atomic<bool> shownPlaying{false};
 
@@ -59,7 +61,8 @@ private:
     rv::Player player;
     rv::Auditioner auditioner;
     std::vector<float> mono;
-    std::atomic<float>*voiceParam, *gainParam;
+    rv::Controls controls() const;          // the knobs as they are now
+    std::atomic<float>*voiceParam, *gainParam, *sizeParam, *genderParam, *brightnessParam, *breathParam, *consonantsParam, *intonationParam, *vibratoParam, *glideParam;
     std::atomic<double> songEnd{0};
     // Hosts may save and load on any thread, but the note model belongs to the message thread.
     // They meet here: `saved` always holds what a save should contain.

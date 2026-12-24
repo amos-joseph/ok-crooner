@@ -2,21 +2,13 @@
 #include "Examples.h"
 #include "MidiImport.h"
 
-// A ComboBox must hold its items before the attachment is made, so fill it here.
-static juce::ComboBox& filled(juce::ComboBox& box, juce::AudioProcessorValueTreeState& s, const char* id) {
-    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(s.getParameter(id))) box.addItemList(p->choices, 1);
-    return box;
-}
-
 static const std::pair<const char*, double> kGrids[] = {{"1/4", 1.0}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125},
     {"1/4 triplet", 2.0 / 3}, {"1/8 triplet", 1.0 / 3}, {"1/16 triplet", 1.0 / 6}, {"1/32 triplet", 1.0 / 12}, {"Snap off", 0.0}};
 
 RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
-    : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()),
-      voiceAtt(p.params, "voice", filled(voice, p.params, "voice")),
-      gainAtt(p.params, "gain", gain) {
+    : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()), voice(p.params) {
     setLookAndFeel(&theme);
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &examples, &import, &draw, &follow, &sound, &voice, &grid, &gain}) {
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &examples, &import, &draw, &follow, &sound, &knobs, &grid}) {
         addAndMakeVisible(c);
         c->setWantsKeyboardFocus(false); // keys stay with the piano roll after a click up here
         c->setMouseClickGrabsKeyboardFocus(false);
@@ -24,9 +16,8 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     addAndMakeVisible(status);
     addAndMakeVisible(roll);
     addAndMakeVisible(strip);
+    addChildComponent(voice);
     status.setColour(juce::Label::textColourId, look::dim);
-    gain.setTitle("Output");
-    voice.setTitle("Voice");
     grid.setTitle("Grid");
 
     preview.setTooltip("Play from the start marker without Live");
@@ -36,6 +27,10 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     draw.onClick = [this] { roll.setDraw(!proc.view.draw); };
     follow.onClick = [this] { proc.view.follow = !proc.view.follow; timerCallback(); };
     sound.onClick = [this] { proc.view.sound = !proc.view.sound; timerCallback(); };
+    knobs.setTooltip("Show or hide the voice knobs");
+    knobs.onClick = [this] { proc.showKnobs = !proc.showKnobs; resized(); timerCallback(); };
+    // Let a stopped song be heard with the new setting.
+    voice.onChanged = [this] { if (auto& s = roll.selection(); !s.empty()) roll.hear(*s.begin()); };
     int id = 0;
     for (auto& [name, beats] : kGrids) {
         grid.addItem(name, ++id);
@@ -66,8 +61,8 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
 
     const int w = proc.editorWidth, h = proc.editorHeight; // read before setResizable, which may call resized()
     setResizable(true, true);
-    setResizeLimits(820, 420, 3000, 2000);
-    setSize(juce::jlimit(820, 3000, w), juce::jlimit(420, 2000, h));
+    setResizeLimits(840, 440, 3000, 2000);
+    setSize(juce::jlimit(840, 3000, w), juce::jlimit(440, 2000, h));
     startTimerHz(30);
     timerCallback();
 }
@@ -83,6 +78,8 @@ void RetroVoxEditor::timerCallback() {
     draw.setToggleState(proc.view.draw, juce::dontSendNotification);
     follow.setToggleState(proc.view.follow, juce::dontSendNotification);
     sound.setToggleState(proc.view.sound, juce::dontSendNotification);
+    if (voice.isVisible() != proc.showKnobs) resized(); // a project was loaded
+    knobs.setToggleState(proc.showKnobs, juce::dontSendNotification);
     const int count = proc.notes.count(), chosen = int(roll.selection().size());
     juce::String text = count == 0 ? juce::String("Double-click to add a note, or load an example.")
                                    : juce::String(count) + (count == 1 ? " note" : " notes") + (chosen > 0 ? ", " + juce::String(chosen) + " selected" : juce::String());
@@ -144,12 +141,10 @@ void RetroVoxEditor::resized() {
     bar.removeFromLeft(110);
     auto left = [&](juce::Component& c, int w, int gap = 5) { c.setBounds(bar.removeFromLeft(w)); bar.removeFromLeft(gap); };
     left(preview, 68, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(examples, 72); left(import, 88);
-    // What is left goes to the voice and output controls, on the bottom row if there is no room here.
-    auto foot = r.removeFromBottom(24);
-    if (bar.getWidth() < 230) { bar = foot.withTrimmedLeft(430).withTrimmedRight(130).reduced(0, 1); foot.setWidth(425); }
-    voice.setBounds(bar.removeFromLeft(90));
-    gain.setBounds(bar.withTrimmedLeft(6).withWidth(juce::jmin(260, bar.getWidth() - 6)));
-    status.setBounds(foot.reduced(8, 0).withTrimmedRight(foot.getWidth() > 600 ? 120 : 0));
+    knobs.setBounds(bar.removeFromRight(56));
+    status.setBounds(r.removeFromBottom(24).reduced(8, 0).withTrimmedRight(120));
+    voice.setVisible(proc.showKnobs);
+    if (proc.showKnobs) voice.setBounds(r.removeFromBottom(VoiceRow::kHeight));
     strip.setBounds(r.removeFromBottom(NoteStrip::kHeight));
     roll.setBounds(r);
 }

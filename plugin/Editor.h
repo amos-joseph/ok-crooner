@@ -1,6 +1,7 @@
 #pragma once
 #include "NoteStrip.h"
 #include "Processor.h"
+#include "VoiceRow.h"
 
 class RetroVoxEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
 public:
@@ -18,15 +19,14 @@ private:
     void timerCallback() override;
     look::Theme theme;
     RetroVoxProcessor& proc;
-    juce::TextButton preview{"Preview"}, undo{"Undo"}, redo{"Redo"}, examples{"Examples"}, import{"Import MIDI"}, draw{"Draw"}, follow{"Follow"}, sound{"Hear edits"};
-    juce::ComboBox voice, grid;
-    juce::Slider gain{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
+    juce::TextButton preview{"Preview"}, undo{"Undo"}, redo{"Redo"}, examples{"Examples"}, import{"Import MIDI"}, draw{"Draw"}, follow{"Follow"}, sound{"Hear edits"}, knobs{"Voice"};
+    juce::ComboBox grid;
     juce::Label status;
     PianoRoll roll;
     NoteStrip strip;
+    VoiceRow voice;
+    juce::TooltipWindow tips{this};
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String message;
     juce::uint32 messageUntil = 0;
-    juce::AudioProcessorValueTreeState::ComboBoxAttachment voiceAtt;
-    juce::AudioProcessorValueTreeState::SliderAttachment gainAtt;
 };

@@ -56,14 +56,29 @@ A note you move or add stays whole, and shortens or replaces whatever it lands o
 
 Click **Import MIDI**, or drag a file onto the window. The melody goes in at the start marker and replaces only the bars it covers. Chords keep their highest note. Lyrics in the file are used, and its tempo is ignored.
 
-## What to check (milestone 3, final build)
+## Voice knobs
 
-The bottom right corner of the plugin window should say "version 0.4.1".
+These change the whole voice, and all of them can be automated in Live. Double-click a knob to reset it. The **Voice** button hides or shows the row.
 
-1. Draw a few notes and type a line of words with Space between them. Does each word land on its note?
-2. Paste a line of lyrics onto selected notes, and paste a sentence with nothing selected.
-3. Switch some notes to Speak. Try vibrato and glide.
-4. Correct the sound of a word, with Other or the Sounds box.
-5. Import a MIDI melody. Try dragging the file in as well as the button.
-6. Save, close and reopen the set. Is everything still there?
-7. Export the song. Does it sound the same as playback?
+| Knob | What it does |
+|---|---|
+| Vintage / Clean | The narrow sound of an old computer, or the full range |
+| Size | Small to large mouth and throat |
+| Gender | More masculine to the left, more feminine to the right. It does not move your notes, so also try notes up to an octave higher or lower |
+| Brightness | Dark to buzzy |
+| Breath | Adds air up to 60 %, then turns into a whisper |
+| Consonants | Short to long |
+| Intonation | How much the melody of Speak notes moves. 0 % is a monotone, 100 % is natural |
+| Vibrato, Glide | Added to the settings of each sung note |
+| Output | Level |
+
+## What to check (version 0.5.0)
+
+The bottom right corner of the plugin window should say "version 0.5.0".
+
+1. Open a set made with an earlier version. Does it sound as it did?
+2. Turn Gender all the way each way, on sung and spoken notes. Does the feminine side convince you, with notes about an octave higher?
+3. Turn Breath up slowly while a song plays. Where does it become a whisper, and is the whisper loud enough?
+4. Try both ends of Size, Brightness, Consonants and Intonation. Is any range too narrow or too wide?
+5. Automate a knob in Live, for example Breath or Size. Is it free of clicks?
+6. Hide the row, then save, close and reopen the set. Are the knobs as you left them?
