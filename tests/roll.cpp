@@ -136,7 +136,8 @@ void testRoll() {
         f.roll->setLoop({}); f.key('l'); is(5, 7.75, true, "with no loop, L loops the selection");
         f.roll->setTransport(0, false, 3, 4);
         f.view.marker = 6; f.key(K::escapeKey); f.roll->setLoop({}); f.key('l'); is(6, 18, true, "or four bars from the marker");
-        juce::Image image(juce::Image::ARGB, 1000, 500, true); juce::Graphics g(image); f.roll->paint(g);
+        juce::Image image(juce::Image::ARGB, 1000, 500, true, juce::SoftwareImageType());
+        { juce::Graphics g(image); f.roll->paint(g); } // Windows cannot read an image that is still being drawn on
         check(image.getPixelAt(int(f.roll->xOf(8)), 6) == look::sing, "the loop is drawn");
     }
     {
