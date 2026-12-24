@@ -61,7 +61,8 @@ struct Event {                  // one syllable (or held vowel, or whole word) o
     bool phraseLast = false, question = false;
 };
 
-// A section that repeats. The song plays as written up to `end`; from there on, the section repeats for ever.
+// A section that repeats. While it is on, nothing else is heard, wherever the transport is. Positions inside it are
+// heard as written, and it repeats in both directions from there.
 struct Loop {
     double start = 0, end = 0; // quarter notes
     bool on = false;
@@ -76,7 +77,7 @@ struct Loop {
 struct CompiledScore {
     std::vector<Event> events; // sorted, not overlapping
     double endPpq = 0;
-    Loop loop;                 // if active, `events` holds the song up to the loop's end, then two more passes
+    Loop loop;                 // if active, `events` holds only the section, three times in a row
 };
 
 struct Frame {

@@ -377,7 +377,7 @@ static void determinism() {
 static void looping() {
     const VoiceParams v;
     const Loop loop{4, 8, true};
-    CHECK(loop.position(3) == 3 && loop.position(8) == 4 && loop.position(11) == 7 && loop.position(12) == 4 && loop.position(18.5) == 6.5, "position");
+    CHECK(loop.position(3) == 7 && loop.position(0) == 4 && loop.position(-1) == 7 && loop.position(4) == 4 && loop.position(-1e-18) == 4 && loop.position(8) == 4 && loop.position(11) == 7 && loop.position(12) == 4 && loop.position(18.5) == 6.5, "position");
     CHECK((Loop{4, 8, false}.position(11)) == 11, "off");
     CHECK(!(Loop{4, 4.1, true}.active()) && !(Loop{-1, 4, true}.active()) && !(Loop{NAN, 4, true}.active()) && !(Loop{0, NAN, true}.active()), "refuses a bad loop");
 
@@ -391,8 +391,9 @@ static void looping() {
     song.push_back(note(8, 2, 60, "never"));
     const auto plain = compileScore(copied, lex()), looped = withLoop(compileScore(song, lex()), loop);
     float worst = 0;
-    for (double q = -0.5; q < 17; q += 0.003) worst = std::max(worst, far(evalFrame(plain, q, 120, v), evalFrame(looped, q, 120, v)));
+    for (double q = 8; q < 17; q += 0.003) worst = std::max(worst, far(evalFrame(plain, q, 120, v), evalFrame(looped, q, 120, v)));
     CHECK(worst < 1e-3f, "differs from copied notes by %.4f", double(worst));
+    for (double q = -1; q < 8; q += 0.01) CHECK(far(evalFrame(looped, q, 120, v), evalFrame(looped, q + 12, 120, v)) < 0.01f, "something else is heard at %.2f", q);
     float before = 0;
     for (double q = 7.7; q < 8; q += 0.005) { const auto f = evalFrame(looped, q, 120, v); before = std::max({before, f.p[pGR1], f.p[pGR2], f.p[pGR3]}); }
     CHECK(before > 0.01f, "the S of stop comes before the repeat");

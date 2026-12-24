@@ -156,7 +156,7 @@ void RetroVoxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const bool begin = !previewing || std::abs(from - previewFrom) > 1e-9; // or the marker moved
         if (begin) previewPpq = previewFrom = from;
         else if (loop != previewLoop) previewPpq = previewLoop.position(previewPpq); // carry on from the place being sung
-        if ((begin || loop != previewLoop) && loop.active() && previewPpq >= loop.end) previewPpq = loop.start;
+        if ((begin || loop != previewLoop) && loop.active() && (previewPpq < loop.start || previewPpq >= loop.end)) previewPpq = loop.start;
         previewLoop = loop;
         previewing = true;
         t.ppq = previewPpq;

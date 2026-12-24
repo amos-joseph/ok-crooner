@@ -163,7 +163,7 @@ Frame evalFrame(const CompiledScore& cs, double ppq, double bpm, const VoicePara
     fr.p[pBR1] = fr.p[pBR2] = fr.p[pBR3] = 1000;
     fr.f0 = 110;
     if (cs.events.empty()) return fr;
-    if (cs.loop.active() && ppq >= cs.loop.end) // every repeat is the second pass, which has a pass on either side of it
+    if (cs.loop.active()) // always the second pass, which has a pass on either side of it
         ppq = cs.loop.position(ppq) + (cs.loop.end - cs.loop.start);
 
     const Timeline tl(cs, bpm, v);
@@ -501,7 +501,11 @@ CompiledScore compileScore(std::vector<Note> notes, const Lexicon& lex) {
 }
 
 double Loop::position(double ppq) const {
-    return !active() || ppq < end ? ppq : start + std::fmod(ppq - end, end - start);
+    if (!active()) return ppq;
+    const double length = end - start;
+    double in = std::fmod(ppq - start, length);
+    if (in < 0) in += length;
+    return in < length ? start + in : start; // rounding can reach the end
 }
 
 CompiledScore withLoop(CompiledScore cs, const Loop& loop) {
@@ -511,23 +515,21 @@ CompiledScore withLoop(CompiledScore cs, const Loop& loop) {
     constexpr double kTiny = 1e-6; // a note that only just reaches in is not meant to be heard
     cs.events.clear();
     cs.events.reserve(song.size() * 3);
-    auto add = [&](double from, double shift, bool repeat) {
+    for (int pass = 0; pass < 3; ++pass) {
+        const double from = loop.start, shift = pass * length;
         bool first = true;
         for (const Event& s : song) {
             if (s.end <= from + kTiny || s.start >= loop.end - kTiny) continue;
             Event e = s;
             if (e.start < from - kTiny) { e.headCut = from - e.start; e.start = from; e.onsetDur = 0; }
             if (e.end > loop.end + kTiny) { e.tailCut = e.end - loop.end; e.end = loop.end; }
-            if (repeat && first) e.holds = false; // the vowel it held is not the one before it now
+            if (first) e.holds = false; // the vowel it held is not the one before it now
             first = false;
             e.start += shift; e.end += shift;
             e.phraseStart += shift; e.phraseEnd += shift;
             cs.events.push_back(std::move(e));
         }
-    };
-    add(-1e300, 0, false);
-    add(loop.start, length, true);
-    add(loop.start, 2 * length, true);
+    }
     cs.loop = loop;
     return cs;
 }

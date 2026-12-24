@@ -21,7 +21,7 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
 
     preview.setTooltip("Play from the start marker without Live");
     preview.onClick = [this] { proc.preview = !proc.preview; };
-    loop.setTooltip("Repeat the section marked above the ruler, in Preview and in Live (L)");
+    loop.setTooltip("Play only the section marked above the ruler, over and over, in Preview and in Live (L)");
     loop.onClick = [this] { roll.toggleLoop(); };
     undo.onClick = [this] { proc.notes.undo.undo(); timerCallback(); };
     redo.onClick = [this] { proc.notes.undo.redo(); timerCallback(); };

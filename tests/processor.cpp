@@ -62,7 +62,9 @@ int main() {
         r.setLoop({4, 8, true}); sync();
 
         head.playing = true; head.ppq = 0; play(1.0);
-        check(std::abs(r.shownPpq - 1.98) < 0.01, "with the host, the song plays as written before the loop");
+        check(std::abs(r.shownPpq - 5.98) < 0.01, "with the host before the loop, only the loop is played");
+        head.ppq = 0; check(play(0.4) > 0.1f, "and is heard at once");
+        head.ppq = 4.5; play(0.02); check(std::abs(r.shownPpq - 4.52) < 0.01, "inside the loop, the host's bars are heard as written");
         head.ppq = 8; check(play(0.4) > 0.1f && r.shownPpq > 4 && r.shownPpq < 5, "then the loop repeats while the host plays on");
         head.ppq = 12.6; play(0.02); check(std::abs(r.shownPpq - 4.62) < 0.01, "a place in the host always sounds the same");
         head.ppq = 13.5; play(0.05); check(play(0.9) < 0.01f, "notes after the loop are not heard");
@@ -70,10 +72,12 @@ int main() {
         head.playing = false; play(0.5);
 
         r.setLoop({4, 8, true}); sync();
-        r.marker = 3; r.preview = true; play(0.1); check(r.shownPpq > 3 && r.shownPpq < 4, "Preview starts at a marker before the loop");
+        r.marker = 3; r.preview = true; play(0.1); check(r.shownPpq >= 4 && r.shownPpq < 4.3, "Preview with a marker before the loop starts at the loop");
         play(10); check(r.preview && r.shownPpq >= 4 && r.shownPpq < 8, "and repeats until stopped");
         r.preview = false; play(0.1); r.marker = 10; r.preview = true; play(0.02);
         check(r.shownPpq >= 4 && r.shownPpq < 4.1, "a marker after the loop starts at the loop");
+        r.preview = false; play(0.1); r.marker = 6; r.preview = true; play(0.02);
+        check(r.shownPpq >= 6 && r.shownPpq < 6.1, "a marker inside the loop is where Preview starts");
         play(3); // on the second pass
         const double at = r.shownPpq;
         r.setLoop({4, 8, false}); sync(); play(0.02);
