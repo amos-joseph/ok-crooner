@@ -10,13 +10,13 @@ VoiceParams shape(const Controls& c) {
     const float breath = std::clamp(c.breath, 0.0f, 1.0f);
     v.formantShift *= std::exp2(-0.85f * size);
     v.gender = gender;
-    v.tiltHz *= std::exp2((bright < 0 ? 2.4f : 1.7f) * bright - 0.4f * gender);
+    v.tiltHz *= std::exp2((bright < 0 ? 2.4f : 1.7f) * bright - (gender > 0 ? 0.7f : 0.4f) * gender);
     v.buzz = 1.6f * std::max(0.0f, bright);
     v.voiceGain *= std::exp2(bright < 0 ? -0.75f * bright : -0.35f * bright); // about as loud at any brightness
     // Women's vocal folds typically stay open for more of each cycle and close less firmly.
     v.openQuotient = std::clamp(v.openQuotient + 0.09f * gender - 0.13f * bright, 0.45f, 0.88f);
     v.whisper = std::max(0.0f, (breath - kWhisperFrom) / (1 - kWhisperFrom));
-    v.breath = 1.8f * std::min(1.0f, breath / kWhisperFrom) + 0.25f * std::max(0.0f, gender);
+    v.breath = 1.8f * std::min(1.0f, breath / kWhisperFrom) + 0.4f * std::max(0.0f, gender);
     v.consonants *= std::exp2(1.2f * std::clamp(c.consonants, -1.0f, 1.0f));
     v.intonation = std::max(0.0f, c.intonation);
     v.vibrato = std::max(0.0f, c.vibrato);

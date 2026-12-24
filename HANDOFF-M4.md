@@ -4,8 +4,8 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 
 ## Where things stand
 
-- **0.5.0, voice controls: builds on the user's Windows machine.** They then asked for the presets, but have not said what they think of the sound of Gender, Whisper and the ends of the ranges. Ask again.
-- **0.6.0, presets: built. The user has not yet tried it.**
+- **0.5.0 (voice controls) and 0.6.0 (presets): done.** The user tried them and said that the presets sound good. Their one complaint: the feminine settings were not very feminine.
+- **0.6.1, new feminine side of Gender: built. The user has not yet heard it.**
 - 1.0.0, guide, notices and download: not started.
 
 ## Decisions from the user, 2026-12-24
@@ -27,7 +27,9 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 
 - `engine/voice.*`: `Controls` (what the user sees) and `shape`, which turns them into `VoiceParams`. Neutral controls give exactly `VoiceParams{}`, so songs from before 0.5.0 sound the same. Tests hold this; keep it true.
 - `approach` smooths the controls inside `Player`. Resonances move more slowly than the rest because quick changes release their energy as a thump.
-- Gender moves each formant by a different amount, by vowel, and changes how long the vocal folds stay open, the tilt and a little breath. The amounts are the agent's approximations of typical differences between adult voices, not taken from a specific source.
+- Gender moves each formant by a different amount, by vowel. The feminine side was set so that full feminine lands near typical published formant values for women (Peterson and Barney, quoted from memory). It also softens the source and adds a little breath. The masculine side is a guess that the user has not complained about.
+- What made it work: front vowels need F2 about 35 % higher, and F4 must rise as well. Raising all formants by 15 to 18 % (0.5.0) still sounded male. Breath and a softer source alone made little difference.
+- Two public classifiers (`Xenova/wav2vec2-large-xlsr-53-gender-recognition-librispeech` and `prithivMLmods/Common-Voice-Gender-Detection-ONNX`) agreed with the user about 0.6.0, and both hear full feminine as female from MIDI 52 up. Below that, pitch wins. They are a rough guide, not a replacement for listening.
 - Formants pushed near the top of the range are widened. Without this they pile up and whistle.
 - An older project lacks the new settings, so `setStateInformation` fills in neutral values. State version is still 2.
 - `retrovox-cli` takes `--size`, `--gender`, `--brightness`, `--breath`, `--consonants`, `--intonation`, `--vibrato` and `--glide`.

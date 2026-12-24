@@ -12,7 +12,7 @@ static std::vector<Preset> builtIns() {
             {"Monotone", {{"intonation", 0}, {"brightness", 35}, {"consonants", -15}}, true},
             {"Old Radio", {{"size", -20}, {"brightness", 75}, {"breath", 30}, {"consonants", 10}, {"intonation", 120}}, true},
             {"Overexcited", {{"size", -15}, {"brightness", 40}, {"consonants", -30}, {"intonation", 260}, {"vibrato", 50}, {"glide", 60}}, true},
-            {"Feminine", {{"gender", 85}, {"breath", 12}, {"intonation", 130}}, true},
+            {"Feminine", {{"gender", 100}, {"breath", 10}, {"intonation", 130}}, true},
             {"Androgynous", {{"gender", 45}, {"breath", 6}, {"intonation", 110}}, true}};
 }
 

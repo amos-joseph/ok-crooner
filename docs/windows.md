@@ -64,7 +64,7 @@ These change the whole voice, and all of them can be automated in Live. Double-c
 |---|---|
 | Vintage / Clean | The narrow sound of an old computer, or the full range |
 | Size | Small to large mouth and throat |
-| Gender | More masculine to the left, more feminine to the right. It does not move your notes, so also try notes up to an octave higher or lower |
+| Gender | More masculine to the left, more feminine to the right. It does not move your notes. The feminine side works best from about E2 up, and better still from A2 |
 | Brightness | Dark to buzzy |
 | Breath | Adds air up to 60 %, then turns into a whisper |
 | Consonants | Short to long |
@@ -82,13 +82,10 @@ The button above Vintage / Clean shows the preset. Click it to choose another, o
 - If a knob is automated in Live, the automation wins over the preset.
 - Undo covers notes, not knobs or presets.
 
-## What to check (version 0.6.0)
+## What to check (version 0.6.1)
 
-The bottom right corner of the plugin window should say "version 0.6.0".
+The bottom right corner of the plugin window should say "version 0.6.1".
 
-1. Try all ten presets on a song with sung and spoken notes. Which ones need changing, and how?
-2. Move a knob. Does `*` appear, and does choosing the preset again restore it?
-3. Save a preset of your own. Can you type its name in Live, including spaces?
-4. Open the presets folder from the menu. Is your file there?
-5. Load your preset in a second set. Then delete it from the menu; it should land in the recycle bin.
-6. Save, close and reopen a set. Does it show the same preset?
+1. Choose the Feminine preset, with notes from about A2 to A3, sung and spoken. Is it convincing now?
+2. Try Gender at 50 and at 100. Does the voice change evenly on the way?
+3. Do Androgynous and Tiny still sound good? They use Gender too, so they have changed a little.

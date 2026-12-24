@@ -88,21 +88,31 @@ void KlattCore::update(const Frame& f, const VoiceParams& v) {
     // Upper formants that are pushed out of range flatten out. Otherwise they would pile up at the top and whistle.
     auto wide = [&](float x) { return 4 * std::max(0.0f, x - 0.38f * fs_); };
     // Keep F1 at or above the fundamental so that high notes stay full.
-    // Women's formants are higher by an amount that depends on the vowel: open vowels move F1 most, front vowels F2.
-    const float gen = v.gender * (v.gender < 0 ? 0.75f : 1.0f), voiced = 1 - v.whisper;
-    const float g1 = 1 + gen * (0.06f + 0.14f * std::clamp((p[pF1] - 300) / 400, 0.0f, 1.0f));
-    const float g2 = 1 + gen * (0.11f + 0.08f * std::clamp((p[pF2] - 900) / 1100, 0.0f, 1.0f));
-    const float g34 = 1 + gen * 0.15f, noiseSh = std::sqrt(sh) * (1 + gen * 0.08f);
+    // Feminine: from this table's adult male to a little past typical measured values for women. Open vowels move F1
+    // most. Front vowels move F2 most, and back vowels hardly at all. F4 matters too.
+    const float gen = v.gender, voiced = 1 - v.whisper;
+    auto up = [](float x, float from, float range) { return std::clamp((x - from) / range, 0.0f, 1.0f); };
+    float g1, g2, g3, g4, gNoise, gWidth = 1;
+    if (gen > 0) {
+        g1 = 1 + gen * (0.03f + 0.26f * up(p[pF1], 300, 350));
+        g2 = 1 + gen * (0.04f + 0.34f * up(p[pF2], 1000, 700));
+        g3 = 1 + gen * 0.18f; g4 = 1 + gen * 0.38f; gNoise = 1 + gen * 0.15f; gWidth = 1 + gen * 0.3f;
+    } else {
+        g1 = 1 + 0.75f * gen * (0.06f + 0.14f * up(p[pF1], 300, 400));
+        g2 = 1 + 0.75f * gen * (0.11f + 0.08f * up(p[pF2], 900, 1100));
+        g3 = g4 = 1 + 0.75f * gen * 0.15f; gNoise = 1 + 0.75f * gen * 0.08f;
+    }
+    const float noiseSh = std::sqrt(sh) * gNoise;
     const float f1 = std::max(p[pF1] * sh * g1, f.f0 * 1.03f * voiced);
     const float f2 = std::max(p[pF2] * sh * g2, f1 + 150);
-    const float b1 = std::max(p[pB1], 0.22f * f.f0 * voiced);
+    const float b1 = std::max(p[pB1], 0.22f * f.f0 * voiced) * gWidth;
     r1_.set(lim(f1), b1, fs_);
     // When a harmonic lands on F1 a sung note would jump out. Measure that gain and even it out.
     const float h = std::max(1.0f, std::round(f1 / f.f0)), th = 2 * kPi * std::min(h * f.f0, top) / fs_;
     const float re = 1 - r1_.b * std::cos(th) - r1_.c * std::cos(2 * th), im = r1_.b * std::sin(th) + r1_.c * std::sin(2 * th);
     const float peak = r1_.a / std::sqrt(re * re + im * im) * (1 + f.f0 / 400);
     level_ = 1 / (1 + 0.16f * std::max(0.0f, peak - 2.0f) * voiced);
-    const float f3 = std::max(p[pF3] * sh * g34, f2 + 150), f4 = p[pF4] * sh * g34;
+    const float f3 = std::max(p[pF3] * sh * g3, f2 + 150), f4 = p[pF4] * sh * g4;
     r2_.set(lim(f2), p[pB2] + wide(f2), fs_);
     r3_.set(lim(f3), p[pB3] + wide(f3), fs_);
     r4_.set(lim(f4), p[pB4] + wide(f4), fs_);
