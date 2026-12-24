@@ -5,8 +5,9 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 ## Where things stand
 
 - **0.5.0 (voice controls) and 0.6.0 (presets): done.** The user tried them and said that the presets sound good. Their one complaint: the feminine settings were not very feminine.
-- **0.6.1, new feminine side of Gender: built. The user has not yet heard it.**
-- 1.0.0, guide, notices and download: not started.
+- **0.6.1, new feminine side of Gender: done.** The user said that it sounds much better.
+- **1.0.0: prepared, not released.** The Examples button is gone at the user's request, and the guide, notices and packaging script are written. `exampleNotes` stays, because sets from milestone 2 hold only a tune number.
+- Left for the user: rename the repo to `ok-crooner` (the guide, README and `SOURCE.txt` already link to that name), do the trademark check, build with `-Release` on Windows, try the plugin from the zip, and publish it. See `docs/windows.md`. The packaging script was tested only with PowerShell 7 on Linux and stand-in plugin files.
 
 ## Decisions from the user, 2026-12-24
 

@@ -1,6 +1,7 @@
 build/
 build-*/
 out/
+dist/
 # Reference recordings: comparison only, never published
 fred-samples/
 reference/

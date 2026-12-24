@@ -36,7 +36,7 @@ Public repo: https://github.com/amos-joseph/retrovox, branch `main`.
 - Phonemes use dictionary notation, with a clickable list of the 39 sounds and example words.
 - One settings strip for all selected notes: Sing/Speak, vibrato, glide, fine tuning, loudness, and a lyric box. New notes are Sing. No velocity lane or pitch curves.
 - MIDI import: drag in or a button; lands at the start marker; replaces only the range it covers; choose a track if several; keep the highest note of a chord and say so; use the file's lyrics; ignore its tempo.
-- The test tunes are now an Examples menu. Old sets open with their tune as editable notes.
+- The test tunes became an Examples menu, removed in 1.0.0. Old sets open with their tune as editable notes.
 - Look: Live's dark theme, Sing orange, Speak blue. Resizable, about 1000 x 600, remembers its size.
 - Edit a lyric with Enter on a selected note, or right-click. Space and Tab save and go to the next note, Shift+Tab goes back, Enter finishes, Escape cancels. One word, `+` or `-` per note.
 - A word with several syllables stays on its note. "Split into syllables" divides the note equally at the same pitch.

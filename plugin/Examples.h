@@ -1,6 +1,6 @@
-// Ready-made songs for the Examples menu. Milestone 2 saved these as tune 0, 1 and 2, so keep the order.
+// The three fixed tunes of milestone 2. A project saved back then holds only a tune number, 0 to 2, and still has to
+// open with its notes, so keep these and their order.
 #pragma once
 #include "score.h"
 
-constexpr const char* kExampleNames[] = {"Daisy Bell", "Hello World", "Spoken introduction"};
 std::vector<rv::Note> exampleNotes(int index, const rv::Lexicon&);

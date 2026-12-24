@@ -19,7 +19,7 @@ private:
     void timerCallback() override;
     look::Theme theme;
     RetroVoxProcessor& proc;
-    juce::TextButton preview{"Preview"}, undo{"Undo"}, redo{"Redo"}, examples{"Examples"}, import{"Import MIDI"}, draw{"Draw"}, follow{"Follow"}, sound{"Hear edits"}, knobs{"Voice"};
+    juce::TextButton preview{"Preview"}, undo{"Undo"}, redo{"Redo"}, import{"Import MIDI"}, draw{"Draw"}, follow{"Follow"}, sound{"Hear edits"}, knobs{"Voice"};
     juce::ComboBox grid;
     juce::Label status;
     PianoRoll roll;

@@ -50,7 +50,6 @@ public:
     std::atomic<bool> shownPlaying{false};
 
     NoteModel notes;                        // message thread
-    void loadExample(int index);            // message thread; can be undone
     const rv::Lexicon& lexicon() const { return shared->lexicon; }
 
     static constexpr int kStateVersion = 2; // 1: test tunes only, milestone 2. 2: notes.

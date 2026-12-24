@@ -2,7 +2,11 @@
 
 An open-source singing and speaking synthesizer with a vintage robot voice. Type words, place them on notes, and it sings or speaks them.
 
-**Status:** milestone 4 in progress. The plugin has a piano roll for writing notes and lyrics, sung or spoken, with pronunciation editing and MIDI import. Knobs shape the whole voice and can be automated. Voices can be saved as presets. Next comes the first release. See [HANDOFF-M4.md](HANDOFF-M4.md) for the current state and [HANDOFF.md](HANDOFF.md) for the full plan.
+![The OK Crooner window](docs/images/window.png)
+
+It is a VST3 plugin for Windows, made for Ableton Live, and also runs on its own. Get it from the [releases page](https://github.com/amos-joseph/ok-crooner/releases), and see the [guide](docs/guide.md) for how to install and use it.
+
+[HANDOFF-M4.md](HANDOFF-M4.md) records the state of development, and [HANDOFF.md](HANDOFF.md) the original plan.
 
 ## Build
 
@@ -16,7 +20,7 @@ Needs CMake 3.22+ and a C++17 compiler.
 
 See [docs/windows.md](docs/windows.md). On Linux, configure with `-DRETROVOX_PLUGIN=ON` and build the `RetroVox_VST3` target.
 
-## Use
+## Command line
 
     retrovox-cli --say "Hello, I am a computer." --out hello.wav
     retrovox-cli --score demos/daisy-bell.json --out daisy.wav
@@ -53,4 +57,4 @@ Options: `--clean` (full-bandwidth voice), `--rate 48000`, `--pitch 43` (MIDI no
 
 ## License
 
-AGPL-3.0; see [LICENSE](LICENSE). Bundled third-party material is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+AGPL-3.0; see [LICENSE](LICENSE). Third-party material is listed in [THIRD_PARTY.md](THIRD_PARTY.md), with the full notices for the plugin in [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt).

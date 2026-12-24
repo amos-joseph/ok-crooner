@@ -93,12 +93,6 @@ void RetroVoxProcessor::flushEdits() {
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); // the project has unsaved changes
 }
 
-void RetroVoxProcessor::loadExample(int index) {
-    NoteModel::Group g(notes, "Load example");
-    notes.clear();
-    notes.place(exampleNotes(index, shared->lexicon));
-}
-
 void RetroVoxProcessor::audition(const rv::Note& n) {
     if (shownPlaying) return;
     auditioner.play(rv::compileAudition(NoteModel::withPlaceholders(notes.notes()), NoteModel::withPlaceholders({n})[0],

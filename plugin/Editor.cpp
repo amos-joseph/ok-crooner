@@ -1,5 +1,4 @@
 #include "Editor.h"
-#include "Examples.h"
 #include "MidiImport.h"
 
 static const std::pair<const char*, double> kGrids[] = {{"1/4", 1.0}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125},
@@ -8,7 +7,7 @@ static const std::pair<const char*, double> kGrids[] = {{"1/4", 1.0}, {"1/8", 0.
 RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     : AudioProcessorEditor(p), proc(p), roll(p.notes, p.view, p.lexicon()), strip(p.notes, roll, p.lexicon()), voice(p.params, p.presets) {
     setLookAndFeel(&theme);
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &examples, &import, &draw, &follow, &sound, &knobs, &grid}) {
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&preview, &undo, &redo, &import, &draw, &follow, &sound, &knobs, &grid}) {
         addAndMakeVisible(c);
         c->setWantsKeyboardFocus(false); // keys stay with the piano roll after a click up here
         c->setMouseClickGrabsKeyboardFocus(false);
@@ -48,19 +47,9 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
         if (std::abs(beats - proc.view.grid) < 1e-9) grid.setSelectedId(id, juce::dontSendNotification);
     }
     grid.onChange = [this] { if (const int i = grid.getSelectedItemIndex(); i >= 0) roll.setGrid(kGrids[i].second); };
-    examples.onClick = [this] {
-        juce::PopupMenu m;
-        m.setLookAndFeel(&theme);
-        int item = 0;
-        for (auto* name : kExampleNames) m.addItem(++item, name);
-        // Made outside the capture list: there, MSVC takes `this` to be the enclosing lambda.
-        juce::Component::SafePointer<RetroVoxEditor> safe(this);
-        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(examples), [safe](int chosen) {
-            if (safe && chosen > 0) { safe->proc.loadExample(chosen - 1); safe->roll.showNotes(); safe->timerCallback(); }
-        });
-    };
     import.onClick = [this] {
         chooser = std::make_unique<juce::FileChooser>("Import a melody from a MIDI file", juce::File(), "*.mid;*.midi");
+        // Made outside the capture list: there, MSVC takes `this` to be the enclosing lambda.
         juce::Component::SafePointer<RetroVoxEditor> safe(this);
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe](const juce::FileChooser& c) {
             if (safe && c.getResult().existsAsFile()) safe->importMidi(c.getResult());
@@ -93,7 +82,7 @@ void RetroVoxEditor::timerCallback() {
     if (voice.isVisible() != proc.showKnobs) resized(); // a project was loaded
     knobs.setToggleState(proc.showKnobs, juce::dontSendNotification);
     const int count = proc.notes.count(), chosen = int(roll.selection().size());
-    juce::String text = count == 0 ? juce::String("Double-click to add a note, or load an example.")
+    juce::String text = count == 0 ? juce::String("Double-click to add a note.")
                                    : juce::String(count) + (count == 1 ? " note" : " notes") + (chosen > 0 ? ", " + juce::String(chosen) + " selected" : juce::String());
     const int cut = roll.cutNotes();
     if (message.isNotEmpty() && juce::Time::getMillisecondCounter() < messageUntil) text = message;
@@ -152,7 +141,7 @@ void RetroVoxEditor::resized() {
     auto bar = r.removeFromTop(42).reduced(12, 8);
     bar.removeFromLeft(110);
     auto left = [&](juce::Component& c, int w, int gap = 5) { c.setBounds(bar.removeFromLeft(w)); bar.removeFromLeft(gap); };
-    left(preview, 68, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(examples, 72); left(import, 88);
+    left(preview, 68, 12); left(undo, 50); left(redo, 50, 12); left(draw, 50); left(grid, 96); left(follow, 58); left(sound, 76, 12); left(import, 88);
     knobs.setBounds(bar.removeFromRight(56));
     status.setBounds(r.removeFromBottom(24).reduced(8, 0).withTrimmedRight(120));
     voice.setVisible(proc.showKnobs);

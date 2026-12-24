@@ -3,12 +3,15 @@
 #   powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 #
 # Options: -InstallDir <folder>   where to put OK Crooner.vst3 (default: Documents\VST3)
-#          -SkipTests             do not run the engine tests
+#          -SkipTests             do not run the tests
+#          -Release               also make the zip for a release, in the dist folder
 param(
     [string]$InstallDir = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'VST3'),
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
+if ($Release -and $SkipTests) { throw 'A release must be tested. Leave out -SkipTests.' }
 $source = $PSScriptRoot
 # Built outside the project folder: shorter paths, and no clutter in the repository.
 $build = Join-Path $env:LOCALAPPDATA 'RetroVox-build'
@@ -55,3 +58,4 @@ Write-Host "Plugin:     $target"
 Write-Host "Standalone: $(Join-Path $artefacts 'Standalone\OK Crooner.exe')"
 Write-Host "`nIn Live: Settings > Plug-Ins, turn on the VST3 custom folder and set it to:"
 Write-Host "  $InstallDir"
+if ($Release) { & (Join-Path $PSScriptRoot 'tools\package-windows.ps1') -Artefacts $artefacts -OutDir (Join-Path $source 'dist') }
