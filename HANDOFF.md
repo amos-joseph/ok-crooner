@@ -1,6 +1,6 @@
 # Retro Speech/Singing VST: Findings and Build Plan
 
-> **All four milestones are done, and 1.1.0 is released. Start with [HANDOFF-M4.md](HANDOFF-M4.md)**. It and [HANDOFF-M3.md](HANDOFF-M3.md) record what has changed since this plan was written.
+> **All four milestones are done, and 1.2.0 is released. Start with [HANDOFF-M4.md](HANDOFF-M4.md)**. It and [HANDOFF-M3.md](HANDOFF-M3.md) record what has changed since this plan was written.
 
 Original handoff for a build agent, written 2026-12-23 before any code existed.
 
