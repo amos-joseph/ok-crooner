@@ -8,7 +8,7 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 - **0.6.1, new feminine side of Gender: done.** The user said that it sounds much better.
 - **1.0.0: released 2026-12-24.** https://github.com/amos-joseph/ok-crooner/releases/tag/v1.0.0, tag `v1.0.0` on `c613eac`. The user built the zip on Windows with `-Release` and tested it. The agent checked the published download: contents, version, plugin IDs, source link, and no personal paths inside.
 - **1.1.0 (looping): released 2026-12-24.** https://github.com/amos-joseph/ok-crooner/releases/tag/v1.1.0, tag `v1.1.0` on `10552ce`. The user tried looping in Live and said that it works. The agent checked the published download in the same way as for 1.0.0. See "The loop" below.
-- **Key and scale: built 2026-12-25 on branch `scales`, not released.** The user has not tried it yet. See "Key and scale" below.
+- **1.2.0 (key and scale): on `main` since 2026-12-25, not released yet.** The user tried it and said that it works. See "Key and scale" below.
 - The user asked about a stronger Vibrato knob, then withdrew it: the test notes were too short. Vibrato fades in over the first 0.4 s of a note, and Speak notes ignore it. Leave it as it is.
 - The Examples button was removed at the user's request. `exampleNotes` stays, because sets from milestone 2 hold only a tune number.
 - The repo is now `ok-crooner`; the old address redirects.
