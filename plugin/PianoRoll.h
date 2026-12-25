@@ -4,7 +4,10 @@
 #include "Look.h"
 #include "Lyrics.h"
 #include "NoteModel.h"
+#include "Scale.h"
 #include <algorithm>
+#include <array>
+#include <numeric>
 #include <set>
 
 class PianoRoll : public juce::Component, private juce::ScrollBar::Listener {
@@ -13,7 +16,8 @@ public:
     struct View {
         double left = 0;            // quarter note at the left edge
         double beatWidth = 80;      // pixels per quarter note
-        float top = 76;             // pitch at the top edge; that row is fully visible
+        std::vector<int> rows = [] { std::vector<int> r(128); std::iota(r.begin(), r.end(), 0); return r; }(); // the pitches shown, lowest first
+        float top = 76;             // row at the top edge, counted in `rows`; that row is fully visible
         float rowHeight = 16;
         double grid = 0.25;         // quarter notes; 0 = snap off
         double marker = 0;          // where Preview and Paste start
@@ -26,6 +30,7 @@ public:
     std::function<void(const rv::Note&)> onAudition;
     std::function<void(const juce::String&)> onMessage; // something the user should know
     std::function<void(const rv::Loop&)> onLoopChange; // the user changed it; not called in mid-drag
+    std::function<void(const Scale&)> onScaleChange; // the user changed it
     double bpm = 120;                       // for the timing of pasted speech
     std::function<void()> onViewChange;     // marker or draw mode changed
 
@@ -34,6 +39,10 @@ public:
     void setLoop(const rv::Loop&);          // shows it; does not call onLoopChange
     void toggleLoop();                      // with no loop yet, makes one from the selection or at the marker
     void loopSelection();
+    const Scale& scale() const { return key; }
+    void setScale(const Scale&);            // shows it; does not call onScaleChange
+    void toggleHiding();
+    void fitToScale();                      // the selected notes
     void refresh();                         // picks up edits made elsewhere, such as undo
     void editLyric(uint64_t id);            // opens the box over the note
     void editLyric();                       // the first selected note
@@ -59,12 +68,13 @@ public:
     void removeSelected();
     void selectAll();
     void nudge(double beats, int semitones);
+    void climb(int by);                     // one row up or down: a semitone, or a note of the scale while hiding
     void stretch(double beats);
     void insertBars(int);
     void deleteBars(int);
 
     float xOf(double beat) const { return float(kKeys + (beat - view.left) * view.beatWidth); }
-    float yOf(int pitch) const { return float(kTop) + (view.top - float(pitch)) * view.rowHeight; }
+    float yOf(int pitch) const { return float(kTop) + (view.top - rowOf[size_t(pitch)]) * view.rowHeight; }
     double beatAt(float x) const { return view.left + double(x - float(kKeys)) / view.beatWidth; }
     int pitchAt(float y) const;
 
@@ -86,6 +96,12 @@ private:
     Hit hitTest(juce::Point<float>) const;
     juce::Rectangle<float> boundsOf(const rv::Note&) const;
     juce::Rectangle<int> gridArea() const;
+    int rowAt(float y) const;
+    float lastRow() const { return float(view.rows.size() - 1); }
+    float rowsInView() const { return float(gridArea().getHeight()) / view.rowHeight; }
+    void buildRows();                       // keeps the middle of the view in place
+    void changeScale(const Scale&);
+    void showScaleMenu();
     Drag loopPartAt(float x) const;
     bool loopDragging() const { return drag >= Drag::loopNew; }
     void dragLoop(juce::Point<float>, bool free);
@@ -139,6 +155,13 @@ private:
     juce::Rectangle<float> marquee;
 
     rv::Loop looping, newLoop;              // newLoop: as it will be when the mouse is released
+    Scale key;
+    std::array<float, 128> rowOf{};         // index into view.rows; halfway between two rows for a hidden pitch
+    struct Corner : juce::Button {          // above the piano keys: shows the scale and opens its menu
+        explicit Corner(PianoRoll& r) : Button("Scale"), roll(r) {}
+        void paintButton(juce::Graphics&, bool over, bool pressed) override;
+        PianoRoll& roll;
+    } corner{*this};
     double playPpq = 0;
     bool playing = false, wanderedOff = false; // the user scrolled away from the playhead
     int num = 4, den = 4;

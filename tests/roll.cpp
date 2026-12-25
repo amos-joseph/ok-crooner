@@ -140,6 +140,78 @@ void testRoll() {
         { juce::Graphics g(image); f.roll->paint(g); } // Windows cannot read an image that is still being drawn on
         check(image.getPixelAt(int(f.roll->xOf(8)), 6) == look::sing, "the loop is drawn");
     }
+    { // The scale itself.
+        const Scale c{0, Scale::find("Major")}, a{9, Scale::find("Minor Pentatonic")};
+        juce::String in; for (int p = 60; p < 72; ++p) if (a.has(p)) in << PianoRoll::pitchName(p) << " ";
+        check(in == "C3 D3 E3 G3 A3 ", "A minor pentatonic: " + in);
+        check(Scale::kCount == 35 && Scale::find("") == -1 && Scale::find("Nonsense") == -1, "35 scales, and unknown names are refused");
+        bool fine = true;
+        for (auto& k : Scale::kKinds) fine = fine && juce::String(k.steps).length() == 12 && k.steps[0] == 'x' && juce::String(k.steps).containsOnly("x-");
+        check(fine, "every scale has twelve places and its root");
+        check(c.step(60, 1) == 62 && c.step(60, -1) == 59 && c.step(61, 1) == 62 && c.step(61, -1) == 60 && c.step(60, 7) == 72, "steps of the scale");
+        check(c.step(127, 1) == -1 && c.step(0, -1) == -1 && c.step(126, 1) == 127, "steps end with the MIDI range");
+        check(c.nearest(61) == 60 && c.nearest(60) == 60 && a.nearest(66) == 67 && a.nearest(65) == 64 && Scale{1, 0}.nearest(0) == 0, "the nearest note, the lower if two are equally near");
+        check(c.stepsBetween(60, 64) == 2 && c.stepsBetween(64, 60) == -2 && c.stepsBetween(61, 62) == 1 && c.stepsBetween(60, 61) == 0, "steps between");
+        check(!Scale{}.hiding() && Scale{}.has(61) && !Scale{0, -1, true}.hiding(), "no scale hides nothing");
+    }
+    {
+        Fixture f;
+        auto n = [](double s, int p) { rv::Note x; x.startPpq = s; x.lengthPpq = 1; x.midiPitch = p; x.lyric = "a"; return x; };
+        juce::String said; int told = 0;
+        f.roll->onMessage = [&](const juce::String& s) { said = s; };
+        f.roll->onScaleChange = [&](const Scale&) { ++told; };
+        auto shows = [&](int p) { return std::count(f.view.rows.begin(), f.view.rows.end(), p) == 1; };
+        f.key('g'); check(said.isNotEmpty() && told == 0 && f.view.rows.size() == 128, "G without a scale asks for one");
+        f.model.place({n(0, 60), n(1, 64), n(2, 67)}); f.roll->refresh();
+        f.roll->setScale({0, 0}); check(told == 0 && f.view.rows.size() == 128, "a scale alone hides nothing");
+        f.key('a', ctrl); f.key(K::upKey); f.is("61@0+1* 65@1+1* 68@2+1*", "with every row shown, notes move by semitones");
+        f.key('z', ctrl);
+        const float middle = f.roll->yOf(62);
+        f.key('g'); check(told == 1 && f.view.rows.size() == 75 && shows(60) && !shows(61), "G hides the rows outside the scale");
+        check(std::abs(f.roll->yOf(62) - middle) < 120 && f.roll->yOf(60) - f.roll->yOf(62) == f.view.rowHeight, "the rows close up around the middle of the view");
+        f.key(K::upKey); f.is("62@0+1* 65@1+1* 69@2+1*", "Up moves by a note of the scale");
+        f.key(K::downKey); f.key(K::upKey, shift); f.is("72@0+1* 76@1+1* 79@2+1*", "Shift+Up is still an octave");
+        f.key(K::downKey, shift);
+        f.pull(0.5, 60, 0.5, 62); f.is("62@0+1* 65@1+1* 69@2+1*", "dragging moves by notes of the scale");
+        f.pull(1.5, 65, 1.5, 60); f.is("57@0+1* 60@1+1* 64@2+1*", "and down");
+        f.key(K::escapeKey); f.twice(4.1, 71); f.is("57@0+1 60@1+1 64@2+1 71@4+0.25*", "a new note lands on the row clicked");
+        f.pull(0.5, 72, 2.5, 59); f.is("57@0+1 60@1+1* 64@2+1* 71@4+0.25", "dragging over empty space selects by the rows shown");
+
+        // Notes outside the scale keep their rows.
+        f.model.clear(); f.model.place({n(0, 60), n(1, 61), n(2, 64)}); f.roll->refresh();
+        check(f.view.rows.size() == 76 && shows(61), "a note outside the scale keeps its row");
+        f.press(0.5, 60); f.drag(0.5, 61); f.release(0.5, 61); f.is("61@0+1* 61@1+1 64@2+1", "other notes can be put there");
+        f.key('z', ctrl);
+        f.press(1.5, 61); f.drag(1.5, 62); check(shows(61), "the row stays during a drag"); f.release(1.5, 62);
+        f.is("60@0+1 62@1+1* 64@2+1", "from outside, one row up joins the scale"); check(!shows(61), "then the empty row goes");
+        f.key('z', ctrl); check(shows(61), "and undo brings it back");
+        f.key('a', ctrl); f.key(K::downKey); f.is("59@0+1* 60@1+1* 62@2+1*", "arrows also bring outside notes in");
+        f.key('z', ctrl); f.key('a', ctrl); f.pull(2.5, 64, 2.5, 65); f.is("62@0+1* 62@1+1* 65@2+1*", "as does dragging another note");
+
+        // Fit to scale.
+        f.model.clear(); f.model.place({n(0, 61), n(1, 63), n(2, 64), n(3, 66)}); f.roll->refresh();
+        f.click(3.5, 66); f.roll->fitToScale(); f.is("61@0+1 63@1+1 64@2+1 65@3+1*", "Fit to scale moves only the selected notes, down if two are equally near");
+        f.key('a', ctrl); f.roll->fitToScale(); f.is("60@0+1* 62@1+1* 64@2+1* 65@3+1*", "all of them");
+        check(f.model.notes()[0].lyric == "a" && f.view.rows.size() == 75, "words stay, and the outside rows go");
+        f.roll->fitToScale(); check(said.contains("already"), "nothing to do is said");
+        f.key('z', ctrl); f.is("61@0+1* 63@1+1* 64@2+1* 65@3+1*", "it is one undo step");
+        f.key('g'); check(f.view.rows.size() == 128, "G shows every row again");
+        f.key('z', ctrl); check(f.roll->scale() == Scale{0, 0, false}, "undo leaves the scale alone");
+
+        // The ends of the range, every scale, and a window taller than the rows.
+        juce::Image image(juce::Image::ARGB, 1000, 1500, true, juce::SoftwareImageType());
+        f.roll->setSize(1000, 1500); f.view.rowHeight = 6;
+        for (int k = 0; k < Scale::kCount; ++k) {
+            f.roll->setScale({k % 12, k, true});
+            juce::Graphics g(image); f.roll->paintEntireComponent(g, false);
+        }
+        f.model.clear(); f.roll->setScale({0, Scale::find("Major Pentatonic"), true}); f.roll->refresh();
+        f.at = {f.roll->xOf(1), 1400}; auto low = f.event(1, 0, 0, 2, false, f.at).withNewPosition(f.at);
+        f.roll->mouseDown(low); f.roll->mouseUp(low); f.is("", "no note is added below the lowest row");
+        f.model.place({n(0, 0), n(1, 127)}); f.roll->refresh();
+        f.pull(0.5, 0, 0.5, 4); f.is("4@0+1* 127@1+1", "dragging at the bottom");
+        f.key('a', ctrl); f.pull(0.5, 4, 0.5, 9); f.is("4@0+1* 127@1+1*", "notes stop at the top together");
+    }
     {
         Fixture f;
         f.key('b'); check(f.view.draw, "B turns on draw mode");

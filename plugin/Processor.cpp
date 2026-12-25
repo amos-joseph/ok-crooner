@@ -94,6 +94,15 @@ void RetroVoxProcessor::flushEdits() {
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); // the project has unsaved changes
 }
 
+void RetroVoxProcessor::setScale(const Scale& s) {
+    {
+        const juce::ScopedLock sl(stateLock);
+        if (key == s) return;
+        key = s;
+    }
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
 void RetroVoxProcessor::setLoop(const rv::Loop& l) {
     adoptLoadedNotes(); // or the project being loaded would replace this
     {
@@ -213,6 +222,9 @@ void RetroVoxProcessor::getStateInformation(juce::MemoryBlock& out) {
         state.setProperty("loop", looping.on, nullptr);
         state.setProperty("loopStart", looping.start, nullptr);
         state.setProperty("loopEnd", looping.end, nullptr);
+        state.setProperty("scale", juce::String(key.name()), nullptr);
+        state.setProperty("scaleRoot", key.root, nullptr);
+        state.setProperty("scaleHide", key.hide, nullptr);
     }
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, out);
 }
@@ -241,9 +253,12 @@ void RetroVoxProcessor::setStateInformation(const void* data, int size) {
     const auto ns = NoteModel::toNotes(tree);
     rv::Loop l{double(state.getProperty("loopStart", 0.0)), double(state.getProperty("loopEnd", 0.0)), bool(state.getProperty("loop", false))};
     if (!l.valid()) l = {}; // also a project from before loops
+    Scale k{juce::jlimit(0, 11, int(state.getProperty("scaleRoot", 0))), Scale::find(state.getProperty("scale", "").toString().toStdString()), bool(state.getProperty("scaleHide", false))};
+    if (!k.set()) k = {}; // also a project from before scales
     {
         const juce::ScopedLock sl(stateLock);
         looping = l;
+        key = k;
         saved = tree;
         preset = state.getProperty("preset", "").toString();
         loaded = true;

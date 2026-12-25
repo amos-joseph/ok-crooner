@@ -48,6 +48,8 @@ A new note sings "la" until you give it a word.
 | Set a loop | Drag in the strip above the ruler |
 | Turn the loop on or off | **Loop**, or L |
 | Loop the selected notes | Ctrl+L |
+| Choose a key and scale | The **Scale** button above the piano keys |
+| Hide or show the notes outside the scale | G |
 | Scroll | Mouse wheel; with Shift, sideways. Or drag the ruler sideways |
 | Zoom | Ctrl+wheel for time, Alt+wheel for pitch. Or drag the ruler up and down |
 | Insert or delete bars | Right-click |
@@ -64,6 +66,20 @@ Drag in the strip above the ruler to mark a section. Drag its ends to adjust it,
 - **Preview** repeats the section until you stop it. It starts at the start of the loop, or at the start marker if that is inside the loop.
 - **An export from Live includes the repeats**, starting from the first bar you export. Check that Loop is off if you don't want them.
 - The loop is saved with the project. Undo does not affect it, and inserting or deleting bars does not move it.
+
+## Key and scale
+
+Click **Scale**, above the piano keys, to choose a key and one of 35 scales. The names are those of Live 12. The rows of the scale turn lighter, the others darker, and the rows of the key note are tinted.
+
+**Hide notes outside the scale** in the same menu, or G, leaves only the rows of the scale. While they are hidden:
+
+- Dragging, Up and Down move notes by steps of the scale. Shift+Up and Shift+Down still move an octave.
+- A note outside the scale keeps its row, which is darker, so you can always see everything you hear. The row goes when its last note does.
+- Pasted and imported notes keep their pitches, even outside the scale.
+
+To move notes into the scale, select them, right-click and choose **Fit to scale**. Each goes to the nearest note of the scale, or to the lower one if two are equally near.
+
+Choosing a scale never changes the sound. It is saved with the project, Undo does not affect it, and it is separate from the scale set in Live.
 
 ## Words
 
@@ -107,7 +123,7 @@ The button above Vintage / Clean shows the preset. Click it to choose another, o
 - `*` after the name means that a knob has moved since. Choose the preset again to restore it.
 - Your own presets are files in `Documents\OK Crooner\Presets`. To share one, send the file. To add one, put it in that folder. **Open the presets folder** in the menu takes you there.
 - If a knob is automated in Live, the automation wins over the preset.
-- Undo covers notes, not knobs, presets or the loop.
+- Undo covers notes, not knobs, presets, the loop or the scale.
 
 ## Good to know
 

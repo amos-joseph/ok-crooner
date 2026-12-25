@@ -31,13 +31,36 @@ PianoRoll::PianoRoll(NoteModel& m, View& v, const rv::Lexicon& lex) : model(m), 
     setWantsKeyboardFocus(true);
     setOpaque(true);
     for (auto* b : {&across, &down}) { b->setAutoHide(false); b->addListener(this); addAndMakeVisible(b); }
-    down.setRangeLimits(0, 128);
+    addAndMakeVisible(corner);
+    corner.setWantsKeyboardFocus(false);
+    corner.setMouseClickGrabsKeyboardFocus(false);
+    corner.setTooltip("Choose a key and scale, and hide the notes outside it (G)");
+    corner.onClick = [this] { showScaleMenu(); };
+    buildRows();
     refresh();
 }
 
 // --- Geometry -------------------------------------------------------------------------------
 
-int PianoRoll::pitchAt(float y) const { return jlimit(0, 127, int(std::ceil(view.top - (y - float(kTop)) / view.rowHeight))); }
+int PianoRoll::rowAt(float y) const { return jlimit(0, int(view.rows.size()) - 1, int(std::ceil(view.top - (y - float(kTop)) / view.rowHeight))); }
+int PianoRoll::pitchAt(float y) const { return view.rows[size_t(rowAt(y))]; }
+void PianoRoll::buildRows() {
+    std::array<bool, 128> show;
+    for (int p = 0; p < 128; ++p) show[size_t(p)] = !key.hiding() || key.has(p);
+    for (auto& n : notes) show[size_t(n.midiPitch)] = true; // never hide something that is heard
+    std::vector<int> rows;
+    for (int p = 0; p < 128; ++p) {
+        rowOf[size_t(p)] = float(rows.size()) - (show[size_t(p)] ? 0.0f : 0.5f);
+        if (show[size_t(p)]) rows.push_back(p);
+    }
+    if (rows != view.rows) {
+        const float half = rowsInView() / 2, middle = view.top - half;
+        const int row = jlimit(0, int(view.rows.size()) - 1, roundToInt(middle));
+        view.top = rowOf[size_t(view.rows[size_t(row)])] + (middle - float(row)) + half;
+        view.rows = std::move(rows);
+    }
+    down.setRangeLimits(0, double(view.rows.size()), dontSendNotification);
+}
 Rectangle<int> PianoRoll::gridArea() const { return {kKeys, kTop, jmax(1, getWidth() - kKeys - kBar), jmax(1, getHeight() - kTop - kBar)}; }
 Rectangle<float> PianoRoll::boundsOf(const rv::Note& n) const {
     return {xOf(n.startPpq), yOf(n.midiPitch), jmax(2.0f, float(n.lengthPpq * view.beatWidth)), view.rowHeight};
@@ -60,13 +83,13 @@ double PianoRoll::snap(double beat, bool bypass) const {
 void PianoRoll::limitView() {
     const auto g = gridArea();
     const double wide = g.getWidth() / view.beatWidth;
-    const float rows = jmin(128.0f, float(g.getHeight()) / view.rowHeight);
-    view.top = jlimit(jmin(127.0f, rows - 1), 127.0f, view.top);
+    const float rows = jmin(lastRow() + 1, rowsInView());
+    view.top = jlimit(jmin(lastRow(), rows - 1), lastRow(), view.top);
     view.left = jmax(0.0, view.left);
     const double end = notes.empty() ? 0 : endOf(notes.back());
     across.setRangeLimits(0, jmax(256.0, end + 64, view.left + wide), dontSendNotification);
     across.setCurrentRange(view.left, wide, dontSendNotification);
-    down.setCurrentRange(127.0 - double(view.top), rows, dontSendNotification);
+    down.setCurrentRange(double(lastRow() - view.top), rows, dontSendNotification);
     moveLyricBox();
     repaint();
 }
@@ -85,7 +108,7 @@ void PianoRoll::zoomPitch(float factor, float atY) {
     limitView();
 }
 void PianoRoll::scrollBarMoved(ScrollBar* bar, double start) {
-    if (bar == &across) { view.left = start; wanderedOff = playing; } else view.top = float(127.0 - start);
+    if (bar == &across) { view.left = start; wanderedOff = playing; } else view.top = lastRow() - float(start);
     limitView();
 }
 
@@ -94,7 +117,7 @@ void PianoRoll::showNotes() {
     if (!notes.empty()) {
         int lo = 127, hi = 0;
         for (auto& n : notes) { lo = jmin(lo, n.midiPitch); hi = jmax(hi, n.midiPitch); }
-        view.top = float(lo + hi) / 2 + float(gridArea().getHeight()) / view.rowHeight / 2;
+        view.top = (rowOf[size_t(lo)] + rowOf[size_t(hi)]) / 2 + rowsInView() / 2;
         view.left = jmax(0.0, notes[0].startPpq - 1);
     }
     view.placed = true;
@@ -103,6 +126,7 @@ void PianoRoll::showNotes() {
 
 void PianoRoll::resized() {
     auto r = getLocalBounds();
+    corner.setBounds(0, 0, kKeys, kTop);
     down.setBounds(r.removeFromRight(kBar).withTrimmedTop(kTop).withTrimmedBottom(kBar));
     across.setBounds(r.removeFromBottom(kBar).withTrimmedLeft(kKeys));
     if (!view.placed && getHeight() > 100) showNotes(); else limitView();
@@ -127,6 +151,7 @@ void PianoRoll::refresh() {
     selected = std::move(alive);
     // An edit from elsewhere, such as the Undo button, makes a drag in progress meaningless.
     if (drag == Drag::move || drag == Drag::left || drag == Drag::right) cancelDrag();
+    buildRows();
     limitView();
 }
 
@@ -214,10 +239,85 @@ void PianoRoll::hear(uint64_t id) { for (auto& n : notes) if (n.id == id) { list
 
 void PianoRoll::reveal(const rv::Note& n) {
     const double wide = gridArea().getWidth() / view.beatWidth;
-    const float rows = float(gridArea().getHeight()) / view.rowHeight;
+    const float row = rowOf[size_t(n.midiPitch)], rows = rowsInView();
     if (n.startPpq < view.left || n.startPpq > view.left + wide - 100 / view.beatWidth) { view.left = n.startPpq - wide * 0.1; wanderedOff = playing; }
-    if (float(n.midiPitch) > view.top || float(n.midiPitch) < view.top - rows + 2) view.top = float(n.midiPitch) + rows / 2;
+    if (row > view.top || row < view.top - rows + 2) view.top = row + rows / 2;
     limitView();
+}
+
+// --- Scale ----------------------------------------------------------------------------------
+
+void PianoRoll::setScale(const Scale& s) {
+    if (key == s) return;
+    if (drag != Drag::none) cancelDrag(); // the rows are about to move
+    key = s;
+    corner.setTitle(key.set() ? "Scale: " + pitchName(key.root).upToFirstOccurrenceOf("-", false, false) + " " + key.name() : String("Scale"));
+    buildRows();
+    limitView();
+    corner.repaint();
+}
+
+void PianoRoll::changeScale(const Scale& s) {
+    if (key == s) return;
+    setScale(s);
+    if (onScaleChange) onScaleChange(s);
+}
+
+void PianoRoll::toggleHiding() {
+    if (!key.set()) { say("Choose a scale first, with the Scale button above the piano keys."); return; }
+    auto s = key;
+    s.hide = !s.hide;
+    changeScale(s);
+}
+
+void PianoRoll::fitToScale() {
+    if (!key.set()) return;
+    auto ns = chosen();
+    int moved = 0;
+    for (auto& n : ns) if (const int p = key.nearest(n.midiPitch); p != n.midiPitch) { n.midiPitch = p; ++moved; }
+    if (moved > 0) { model.place(ns, "Fit to scale"); refresh(); listen(ns.front()); }
+    say(moved == 0 ? String("The selected notes are already in the scale.") : "Moved " + String(moved) + (moved == 1 ? " note" : " notes") + " into the scale.");
+}
+
+void PianoRoll::showScaleMenu() {
+    if (drag != Drag::none) return;
+    PopupMenu m, roots, kinds;
+    m.setLookAndFeel(&getLookAndFeel());
+    for (int i = 0; i < 12; ++i) roots.addItem(100 + i, pitchName(i).upToFirstOccurrenceOf("-", false, false), true, key.set() && i == key.root);
+    kinds.addItem(200, "No scale", true, !key.set());
+    kinds.addSeparator();
+    for (int i = 0; i < Scale::kCount; ++i) kinds.addItem(201 + i, Scale::kKinds[i].name, true, i == key.kind);
+    m.addSubMenu("Key", roots);
+    m.addSubMenu("Scale", kinds);
+    m.addSeparator();
+    m.addItem(1, "Hide notes outside the scale", key.set(), key.hiding());
+    Component::SafePointer<PianoRoll> safe(this);
+    m.showMenuAsync(PopupMenu::Options().withTargetComponent(corner), [safe](int id) {
+        if (!safe || id <= 0) return;
+        auto s = safe->key;
+        if (id == 1) { safe->toggleHiding(); return; }
+        if (id == 200) s = {};
+        else if (id > 200) s.kind = id - 201;
+        else { s.root = id - 100; if (!s.set()) s.kind = 0; } // choosing a key alone means its major scale
+        safe->changeScale(s);
+    });
+}
+
+void PianoRoll::Corner::paintButton(Graphics& g, bool over, bool pressed) {
+    const auto& s = roll.key;
+    const auto r = getLocalBounds().toFloat().reduced(2);
+    g.setColour(s.hiding() ? look::sing : look::panel);
+    g.fillRoundedRectangle(r, 3);
+    if (over || pressed) { g.setColour(Colours::white.withAlpha(pressed ? 0.15f : 0.07f)); g.fillRoundedRectangle(r, 3); }
+    g.setColour(s.hiding() ? Colours::black : look::text);
+    if (!s.set()) { g.setFont(FontOptions(13.0f)); g.drawText("Scale", r, Justification::centred); return; }
+    auto lines = StringArray::fromTokens(String(s.name()), " ", "");
+    lines.insert(0, pitchName(s.root).upToFirstOccurrenceOf("-", false, false));
+    const float each = r.getHeight() / float(lines.size());
+    for (int i = 0; i < lines.size(); ++i) {
+        g.setFont(i == 0 ? FontOptions(12.0f, Font::bold) : FontOptions(10.0f));
+        g.drawFittedText(lines[i], r.withHeight(each).translated(0, each * float(i)).reduced(1, 0).toNearestInt(), Justification::centred, 1, 0.8f);
+    }
 }
 
 // --- Lyrics ---------------------------------------------------------------------------------
@@ -358,6 +458,15 @@ void PianoRoll::nudge(double beats, int semitones) {
     refresh();
     if (semitones != 0) listen(ns.front());
 }
+void PianoRoll::climb(int by) {
+    if (!key.hiding()) { nudge(0, by); return; }
+    auto ns = chosen();
+    if (ns.empty()) return;
+    for (auto& n : ns) if ((n.midiPitch = key.step(n.midiPitch, by)) < 0) return;
+    model.place(ns, "Move notes");
+    refresh();
+    listen(ns.front());
+}
 void PianoRoll::stretch(double beats) {
     auto ns = chosen();
     if (ns.empty()) return;
@@ -389,14 +498,15 @@ bool PianoRoll::keyPressed(const KeyPress& k) {
     }
     if (mods.isAltDown()) return false;
     if (code == KeyPress::deleteKey || code == KeyPress::backspaceKey) removeSelected();
-    else if (code == KeyPress::upKey) nudge(0, shift ? 12 : 1);
-    else if (code == KeyPress::downKey) nudge(0, shift ? -12 : -1);
+    else if (code == KeyPress::upKey) { if (shift) nudge(0, 12); else climb(1); }
+    else if (code == KeyPress::downKey) { if (shift) nudge(0, -12); else climb(-1); }
     else if (code == KeyPress::leftKey) { if (shift) stretch(-gridStep()); else nudge(-gridStep(), 0); }
     else if (code == KeyPress::rightKey) { if (shift) stretch(gridStep()); else nudge(gridStep(), 0); }
     else if (code == KeyPress::escapeKey) { selected.clear(); repaint(); }
     else if (code == KeyPress::returnKey) editLyric();
     else if (code == 'b' || code == 'B') setDraw(!view.draw);
     else if (code == 'l' || code == 'L') toggleLoop();
+    else if (code == 'g' || code == 'G') toggleHiding();
     else return false;
     return true;
 }
@@ -417,6 +527,7 @@ void PianoRoll::showMenu() {
     m.addItem(5, "Delete", any);
     m.addItem(6, "Select all", !notes.empty());
     m.addItem(11, "Loop selection", any);
+    m.addItem(12, "Fit to scale", any && key.set());
     m.addSeparator();
     for (int b : {1, 2, 4, 8, 16}) {
         const String label = b == 1 ? String("1 bar") : String(b) + " bars";
@@ -440,6 +551,7 @@ void PianoRoll::showMenu() {
         else if (id == 9) r.setMode(rv::NoteMode::Sing);
         else if (id == 10) r.setMode(rv::NoteMode::Speak);
         else if (id == 11) r.loopSelection();
+        else if (id == 12) r.fitToScale();
         else if (id > 200) r.deleteBars(id - 200);
         else if (id > 100) r.insertBars(id - 100);
     });
@@ -503,7 +615,7 @@ void PianoRoll::mouseDown(const MouseEvent& e) {
         before = moving = chosen();
         drag = hit.part;
         copying = drag == Drag::move && e.mods.isCommandDown();
-    } else if (twice || view.draw) {
+    } else if ((twice || view.draw) && e.position.y < yOf(view.rows.front()) + view.rowHeight) { // not below the lowest row
         rv::Note n;
         n.lyric.clear(); // sings "la" until a word is typed
         n.midiPitch = heardPitch = downPitch;
@@ -569,10 +681,23 @@ void PianoRoll::updateDrag(Point<float> p, ModifierKeys mods) {
     moving = before;
     if (drag == Drag::move) {
         double by = exactlyEqual(raw, 0.0) ? 0.0 : snap(grabbed.startPpq + raw, free) - grabbed.startPpq;
-        int up = pitchAt(p.y) - downPitch;
-        for (auto& n : before) { by = jmax(by, -n.startPpq); up = jlimit(-n.midiPitch, 127 - n.midiPitch, up); }
-        for (auto& n : moving) { n.startPpq += by; n.midiPitch += up; }
-        const int now = grabbed.midiPitch + up;
+        for (auto& n : before) by = jmax(by, -n.startPpq);
+        for (auto& n : moving) n.startPpq += by;
+        const int target = pitchAt(p.y);
+        int now = target;
+        if (key.hiding()) {
+            // The note in hand goes to the row under the mouse. The others move by as many notes of the scale.
+            const int wanted = key.stepsBetween(grabbed.midiPitch, target);
+            int steps = wanted;
+            for (auto& n : before) while (key.step(n.midiPitch, steps) < 0) steps += steps < 0 ? 1 : -1;
+            if (steps != wanted) now = key.step(grabbed.midiPitch, steps);
+            for (auto& n : moving) n.midiPitch = n.id == grabbed.id ? now : key.step(n.midiPitch, steps);
+        } else {
+            int up = target - downPitch;
+            for (auto& n : before) up = jlimit(-n.midiPitch, 127 - n.midiPitch, up);
+            for (auto& n : moving) n.midiPitch += up;
+            now = grabbed.midiPitch + up;
+        }
         if (now != heardPitch) { heardPitch = now; auto n = grabbed; n.midiPitch = now; listen(n); }
     } else if (drag == Drag::left) {
         const double by = exactlyEqual(raw, 0.0) ? 0.0 : snap(grabbed.startPpq + raw, free) - grabbed.startPpq;
@@ -670,16 +795,19 @@ void PianoRoll::paint(Graphics& g) {
     g.fillAll(look::back);
     const auto area = gridArea();
     const double from = view.left, to = beatAt(float(area.getRight()));
-    const int hi = jmin(127, int(std::ceil(view.top))), lo = pitchAt(float(area.getBottom()));
+    const int hi = jmin(int(lastRow()), int(std::ceil(view.top))), lo = rowAt(float(area.getBottom()));
     const double bar = barLength(), beatLen = 4.0 / den;
     {
         Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(area);
-        for (int p = lo; p <= hi; ++p) {
+        for (int i = lo; i <= hi; ++i) {
+            const int p = view.rows[size_t(i)];
             const Rectangle<float> row(float(area.getX()), yOf(p), float(area.getWidth()), view.rowHeight);
-            g.setColour(isBlackKey(p) ? look::back : look::panel);
+            if (key.set()) g.setColour(key.isRoot(p) ? look::panel.interpolatedWith(look::sing, 0.14f) : key.has(p) ? look::panel : look::field);
+            else g.setColour(isBlackKey(p) ? look::back : look::panel);
             g.fillRect(row);
-            if (p % 12 == 0 || p % 12 == 5) { g.setColour(look::field.withAlpha(0.6f)); g.fillRect(row.withTop(row.getBottom() - 1)); }
+            // Where the colours alone do not separate the rows.
+            if (key.set() ? key.has(p) : p % 12 == 0 || p % 12 == 5) { g.setColour(look::field.withAlpha(0.6f)); g.fillRect(row.withTop(row.getBottom() - 1)); }
         }
         auto lines = [&](double step, Colour c) {
             if (step * view.beatWidth < 5) return;
@@ -749,11 +877,15 @@ void PianoRoll::paint(Graphics& g) {
         Graphics::ScopedSaveState clip(g);
         g.reduceClipRegion(0, kTop, kKeys, area.getHeight());
         g.setFont(FontOptions(jlimit(8.0f, 12.0f, view.rowHeight * 0.75f)));
-        for (int p = lo; p <= hi; ++p) {
-            const Rectangle<float> key(0, yOf(p), float(kKeys), view.rowHeight);
+        for (int i = lo; i <= hi; ++i) {
+            const int p = view.rows[size_t(i)];
+            const Rectangle<float> r(0, yOf(p), float(kKeys), view.rowHeight);
             g.setColour(isBlackKey(p) ? look::field : Colour(0xffb4b4b4));
-            g.fillRect(key.withTrimmedBottom(1));
-            if (p % 12 == 0) { g.setColour(Colours::black); g.drawText(pitchName(p), key.reduced(4, 0), Justification::centredRight); }
+            g.fillRect(r.withTrimmedBottom(1));
+            if (key.set() ? key.isRoot(p) || (key.hide && view.rowHeight >= 9) : p % 12 == 0) {
+                g.setColour(isBlackKey(p) ? look::text : Colours::black);
+                g.drawText(pitchName(p), r.reduced(4, 0), Justification::centredRight);
+            }
         }
     }
     g.setColour(look::back);

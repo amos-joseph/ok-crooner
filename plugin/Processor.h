@@ -43,6 +43,8 @@ public:
     std::atomic<double> marker{0};
     rv::Loop loop() const { const juce::ScopedLock sl(stateLock); return looping; } // saved with the project
     void setLoop(const rv::Loop&);          // message thread; heard within 50 ms
+    Scale scale() const { const juce::ScopedLock sl(stateLock); return key; } // saved with the project; only for the piano roll
+    void setScale(const Scale&);            // message thread
     std::atomic<double> shownPpq{0};        // for the editor: the place being sung, which is not the host's while looping
     std::atomic<double> bpmNow{120};
     std::atomic<int> beatsPerBar{4}, beatUnit{4};
@@ -75,6 +77,7 @@ private:
     juce::String preset{"Default"};         // empty if the project did not say
     juce::ValueTree saved{NoteModel::kNotes};
     rv::Loop looping;
+    Scale key;
     bool loaded = false;                    // `saved` came from the host and the model has not taken it yet
     bool edited = false, adopting = false;  // message thread
     double previewPpq = 0, previewFrom = 0; // audio thread; runs on past the end of the loop, as a host does

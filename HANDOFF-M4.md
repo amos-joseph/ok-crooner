@@ -8,6 +8,7 @@ Started 2026-12-24. Read this first, then [HANDOFF-M3.md](HANDOFF-M3.md), whose 
 - **0.6.1, new feminine side of Gender: done.** The user said that it sounds much better.
 - **1.0.0: released 2026-12-24.** https://github.com/amos-joseph/ok-crooner/releases/tag/v1.0.0, tag `v1.0.0` on `c613eac`. The user built the zip on Windows with `-Release` and tested it. The agent checked the published download: contents, version, plugin IDs, source link, and no personal paths inside.
 - **1.1.0 (looping): released 2026-12-24.** https://github.com/amos-joseph/ok-crooner/releases/tag/v1.1.0, tag `v1.1.0` on `10552ce`. The user tried looping in Live and said that it works. The agent checked the published download in the same way as for 1.0.0. See "The loop" below.
+- **Key and scale: built 2026-12-25 on branch `scales`, not released.** The user has not tried it yet. See "Key and scale" below.
 - The user asked about a stronger Vibrato knob, then withdrew it: the test notes were too short. Vibrato fades in over the first 0.4 s of a note, and Speak notes ignore it. Leave it as it is.
 - The Examples button was removed at the user's request. `exampleNotes` stays, because sets from milestone 2 hold only a tune number.
 - The repo is now `ok-crooner`; the old address redirects.
@@ -55,6 +56,22 @@ Decisions from the user:
 - Changes are heard at once, or when the mouse is released. The playhead shows the place being sung.
 
 How it works: `withLoop` in `engine/score.cpp` writes only the section into the compiled score, three times. `evalFrame` maps every position onto the second pass, which has a pass on either side of it. `processBlock` keeps `hostShift`, the distance between the host and the place being played, until the host stops or jumps. So the position given to `Player` never jumps at the join, and the voice runs on through the join. `Event::headCut` and `tailCut` hold what the loop cuts off a note, so the rest is laid out as in the whole note. Without a loop, the output is identical to 1.0.0; keep it so. State version is still 2: `loop`, `loopStart` and `loopEnd` are absent in older projects, which means no loop.
+
+## Key and scale
+
+Asked for by the user after 1.1.0.
+
+Decisions from the user:
+
+- Hiding removes whole rows. A row outside the scale stays while a note is on it, is drawn darker, and accepts other notes. It never goes in the middle of a drag.
+- The same scales as Live 12. Ableton does not publish the list. Names, order and notes come from community sources that agree with each other (the `chord-overlay-m4l` device and an issue in `transit-audio/transit`), not from Live itself, so the user should compare them with Live.
+- One button above the piano keys, with a menu. G hides and shows. (Live's published shortcuts do not list G for this.)
+- While hiding, dragging and Up/Down move by steps of the scale, and Shift+Up/Down by an octave. Otherwise by semitones, as before.
+- "Fit to scale" in the right-click menu: selected notes only, ties go down. Pasting and importing never change pitches.
+- Every key is labelled while hiding, only the key note while a scale is shown, and only C without a scale. Sharps, never flats.
+- Saved with the project, not in undo, not automatable, and never changes the sound.
+
+How it works: `plugin/Scale.h` holds the list and the arithmetic. `View::rows` lists the pitches shown, and `View::top` counts in rows, not pitches. Always go through `yOf`, `pitchAt` and `rowOf`. `buildRows` runs when the notes or the scale change, and keeps the middle of the view in place. The project stores the scale's name (`scale`, `scaleRoot`, `scaleHide`), so never rename one. State version is still 2; without them, there is no scale.
 
 ## How presets work
 

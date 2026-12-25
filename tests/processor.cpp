@@ -105,6 +105,21 @@ int main() {
         r.setPlayHead(nullptr);
     }
 
+    // The scale.
+    {
+        RetroVoxProcessor r, s;
+        const Scale want{9, Scale::find("Hirajoshi"), true};
+        r.setScale(want);
+        juce::MemoryBlock d; r.getStateInformation(d);
+        s.setStateInformation(d.getData(), int(d.getSize())); check(s.scale() == want, "the scale is saved");
+        auto xml = juce::AudioProcessor::getXmlFromBinary(d.getData(), int(d.getSize()));
+        auto load = [&] { juce::MemoryBlock x; juce::AudioProcessor::copyXmlToBinary(*xml, x); s.setStateInformation(x.getData(), int(x.getSize())); };
+        xml->setAttribute("scaleRoot", 99); load(); check(s.scale().root == 11, "a damaged key stays in range");
+        xml->setAttribute("scale", "Nonsense"); load(); check(s.scale() == Scale{}, "an unknown scale means none");
+        for (const char* name : {"scale", "scaleRoot", "scaleHide"}) xml->removeAttribute(name);
+        s.setScale(want); load(); check(s.scale() == Scale{}, "an older project opens without one");
+    }
+
     // The voice knobs: heard, saved, and neutral when a project from before them is opened.
     auto sing = [&](RetroVoxProcessor& r) {
         r.setPlayHead(&head); r.setPlayConfigDetails(0, 2, 48000, 480); r.prepareToPlay(48000, 480);

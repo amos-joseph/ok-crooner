@@ -60,6 +60,7 @@ RetroVoxEditor::RetroVoxEditor(RetroVoxProcessor& p)
     roll.onMessage = [this](const juce::String& s) { say(s); };
     roll.onAudition = [this](const rv::Note& n) { proc.audition(n); };
     roll.onLoopChange = [this](const rv::Loop& l) { proc.setLoop(l); timerCallback(); };
+    roll.onScaleChange = [this](const Scale& s) { proc.setScale(s); };
     roll.onViewChange = [this] { proc.marker = proc.view.marker; timerCallback(); };
 
     const int w = proc.editorWidth, h = proc.editorHeight; // read before setResizable, which may call resized()
@@ -77,6 +78,7 @@ void RetroVoxEditor::timerCallback() {
     voice.refresh();
     roll.setTransport(proc.shownPpq, proc.shownPlaying, proc.beatsPerBar, proc.beatUnit);
     roll.setLoop(proc.loop());
+    roll.setScale(proc.scale());
     loop.setToggleState(roll.loop().on, juce::dontSendNotification);
     undo.setEnabled(proc.notes.undo.canUndo());
     redo.setEnabled(proc.notes.undo.canRedo());
